@@ -1,6 +1,9 @@
 import { Analytics } from '@vercel/analytics/next'
+import { Manrope } from 'next/font/google'
 import type { Metadata, Viewport } from 'next'
 import './globals.css'
+
+const manrope = Manrope({ subsets: ['latin'], variable: '--font-manrope', display: 'swap' })
 
 export const metadata: Metadata = {
   title: {
@@ -41,7 +44,7 @@ export default function RootLayout({
 }>) {
   return (
     <html lang="en">
-      <body className="antialiased">
+      <body className={`${manrope.variable} antialiased`}>
         {children}
         {process.env.NODE_ENV === 'production' && <Analytics />}
       </body>
