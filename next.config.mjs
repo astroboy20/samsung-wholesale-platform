@@ -5,6 +5,11 @@ const nextConfig = {
   },
   images: {
     unoptimized: true,
+    remotePatterns: [
+      { protocol: 'https', hostname: 'images.samsung.com', pathname: '/is/image/**' },
+      { protocol: 'https', hostname: 'api.samsungmobilepress.com', pathname: '/api/v1/file/**' },
+      { protocol: 'https', hostname: 'images.unsplash.com', pathname: '/**' },
+    ],
   },
   async headers() {
     return [{
