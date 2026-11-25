@@ -2,7 +2,7 @@
 
 import Image from 'next/image'
 import Link from 'next/link'
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { ArrowDownRight, ArrowLeft, ArrowRight, Check, ChevronDown, Menu, Search, ShieldCheck, X } from 'lucide-react'
 import { articles } from '@/lib/articles'
 import { media } from '@/lib/media'
@@ -134,5 +134,25 @@ function Footer() {
 
 export default function PublicSite({ page, initialModels = [], initialQuantities = [], articleSlug = '', initialSeries = '' }: { page: string; initialModels?: string[]; initialQuantities?: number[]; articleSlug?: string; initialSeries?: string }) {
   const seriesFilter = ({ S: 'S Series', A: 'A Series', Z: 'Z Series', FE: 'FE Series' } as Record<string, string>)[initialSeries] ?? initialSeries
+
+  useEffect(() => {
+    const revealTargets = document.querySelectorAll<HTMLElement>('.public-shell > section, .public-shell main > section, .public-shell main > .wrap > section, .public-shell .stock-card, .public-shell .category-card, .public-shell .step, .public-shell .faq-item, .public-shell .article-card, .public-shell .about-split, .public-shell .about-process > *')
+    if (!('IntersectionObserver' in window)) return
+
+    const observer = new IntersectionObserver(entries => {
+      entries.forEach(entry => {
+        if (!entry.isIntersecting) return
+        entry.target.classList.add('is-scroll-visible')
+        observer.unobserve(entry.target)
+      })
+    }, { threshold: 0.12, rootMargin: '0px 0px -36px 0px' })
+
+    revealTargets.forEach(target => {
+      target.classList.add('scroll-reveal')
+      observer.observe(target)
+    })
+    return () => observer.disconnect()
+  }, [page])
+
   return <div className="public-shell"><Header />{page === 'home' ? <Home /> : page === 'about' ? <AboutPage /> : page === 'contact' ? <ContactPage /> : page === 'request-quote' ? <QuotePage initialModels={initialModels} initialQuantities={initialQuantities} /> : page === 'wholesale-stock' ? <main className="inner-page wrap inventory-page"><div className="page-intro"><span className="eyebrow">WHOLESALE CATALOGUE · PREVIEW DATA</span><h1>Samsung stock,<br />ready to source.</h1><p>Browse product details and build a multi-model pricing request for your business.</p><p className="preview-stock-note">Illustrative models and quantities for this preview; availability is not connected to a live inventory feed.</p></div><ProductList initialSeries={seriesFilter || 'All series'} /></main> : page === 'blog' ? <BlogPage /> : <ArticlePage slug={articleSlug} />}<Footer /></div>
 }
