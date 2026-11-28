@@ -8,11 +8,11 @@ const geistMono = Geist_Mono({ subsets: ['latin'], variable: '--font-geist-mono'
 
 export const metadata: Metadata = {
   title: {
-    default: 'Northstar Mobile Wholesale — Pre-owned Samsung, supplied in bulk',
-    template: '%s | Northstar Mobile Wholesale',
+    default: 'Boadel Mobile Wholesale — Pre-owned Samsung, supplied in bulk',
+    template: '%s | Boadel Mobile Wholesale',
   },
   description: 'A specialist wholesale source for pre-owned Samsung smartphones. Explore current stock and request a bulk quotation for your business.',
-  applicationName: 'Northstar Mobile Wholesale',
+  applicationName: 'Boadel Mobile Wholesale',
   generator: 'Next.js',
   icons: {
     icon: [
