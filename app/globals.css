@@ -42,6 +42,8 @@ img { display: block }
 .wordmark { display: flex; align-items: center; padding: 10px 0 }
 .public-nav { display: flex; align-items: center; gap: 28px; font-size: 13px; font-weight: 500; color: #39475e }
 .public-nav > a:not(.button):hover { color: var(--blue) }
+.public-nav > a.nav-active { color: var(--blue); font-weight: 700; position: relative }
+.public-nav > a.nav-active::after { content: ''; position: absolute; bottom: -22px; left: 0; right: 0; height: 2px; background: var(--blue); border-radius: 2px }
 .mobile-menu { display: none }
 
 /* ─── Buttons ─────────────────────────────────────────────── */
@@ -98,16 +100,16 @@ img { display: block }
 .category-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; margin-top: 24px }
 .category-card { display: block; border-radius: 8px; overflow: hidden; border: 1px solid var(--line); transition: box-shadow .2s, transform .2s }
 .category-card:hover { box-shadow: 0 6px 24px rgba(7,27,70,.1); transform: translateY(-2px) }
-.category-photo { height: 180px; position: relative; background: var(--wash) }
-.category-photo img { object-fit: cover }
+.category-photo { height: 180px; position: relative; background: #f8f9fb }
+.category-photo img { object-fit: contain; object-position: center; padding: 16px }
 .category-card > span { display: flex; align-items: center; gap: 6px; padding: 14px 16px; font-size: 13px; font-weight: 600; color: var(--ink) }
 
 /* ─── Stock cards ─────────────────────────────────────────── */
 .stock-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px }
 .stock-card { border: 1px solid var(--line); border-radius: 8px; overflow: hidden; transition: box-shadow .2s, transform .2s }
 .stock-card:hover { box-shadow: 0 6px 24px rgba(7,27,70,.1); transform: translateY(-2px) }
-.stock-photo { display: block; height: 200px; position: relative; background: var(--wash) }
-.stock-photo img { object-fit: cover }
+.stock-photo { display: block; height: 200px; position: relative; background: #f8f9fb }
+.stock-photo img { object-fit: contain; object-position: center; padding: 12px }
 .stock-card-info { padding: 14px 16px }
 .stock-card-info h3 { font-size: 14px; font-weight: 600; letter-spacing: -.02em; margin: 0 0 4px; color: var(--navy) }
 .stock-card-info p { font-size: 11px; color: var(--muted); margin: 0 0 12px }
@@ -130,14 +132,27 @@ img { display: block }
 .filter-chip.active { background: #edf4fc; color: var(--blue); border-color: #c8dcf5 }
 
 /* ─── Bulk enquiry ─────────────────────────────────────────── */
-.bulk-select-panel { margin-top: 32px; padding: 20px 24px; border: 1px solid var(--line); border-radius: 8px; display: flex; align-items: center; justify-content: space-between; gap: 24px; flex-wrap: wrap; background: var(--wash) }
-.bulk-select-panel > div:first-child strong { font-size: 15px; color: var(--navy); display: block; margin-bottom: 4px }
-.bulk-select-panel > div:first-child p { font-size: 12px; color: var(--muted); margin: 0 }
-.bulk-select-actions { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; flex: 1 }
-.select-stepper { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--ink) }
-.select-stepper button { width: 26px; height: 26px; border: 1px solid var(--line); border-radius: 4px; background: white; color: var(--blue); font-size: 15px; display: grid; place-items: center }
-.select-stepper button:disabled { color: #b4bfcc; border-color: #e8ecf1 }
-.select-stepper output { width: 24px; text-align: center; font-weight: 600 }
+.bulk-select-panel { margin-top: 32px; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; background: white }
+.bulk-panel-header { display: flex; align-items: center; justify-content: space-between; gap: 24px; padding: 20px 24px; border-bottom: 1px solid var(--line); flex-wrap: wrap; background: var(--wash) }
+.bulk-panel-header strong { font-size: 14px; color: var(--navy); display: block; margin-bottom: 3px }
+.bulk-panel-header p { font-size: 12px; color: var(--muted); margin: 0; max-width: 480px }
+.bulk-table { width: 100% }
+.bulk-row { display: grid; grid-template-columns: 1fr 80px 120px 120px; align-items: center; gap: 16px; padding: 12px 24px; border-bottom: 1px solid #f0f2f5; transition: background .12s }
+.bulk-row:last-child { border-bottom: 0 }
+.bulk-row:hover { background: #fafbfd }
+.bulk-row-active { background: #f0f6ff }
+.bulk-row-active:hover { background: #ebf2ff }
+.bulk-row-head { background: #f7f8fa; padding: 10px 24px; font-size: 10px; font-weight: 700; letter-spacing: .06em; color: var(--muted); text-transform: uppercase; border-bottom: 1px solid var(--line) }
+.bulk-model { font-size: 13px; font-weight: 500; color: var(--ink) }
+.bulk-storage { font-size: 12px; color: var(--muted) }
+.bulk-price { font-size: 13px; font-weight: 600; color: var(--navy) }
+.select-stepper { display: flex; align-items: center; gap: 0 }
+.select-stepper button { width: 28px; height: 28px; border: 1px solid var(--line); background: white; color: var(--blue); font-size: 16px; display: grid; place-items: center; transition: background .1s, color .1s; line-height: 1 }
+.select-stepper button:first-child { border-radius: 4px 0 0 4px }
+.select-stepper button:last-child { border-radius: 0 4px 4px 0 }
+.select-stepper button:hover:not(:disabled) { background: var(--blue); color: white }
+.select-stepper button:disabled { color: #c8d0da; cursor: default }
+.select-stepper output { width: 36px; text-align: center; font-size: 13px; font-weight: 600; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); height: 28px; display: flex; align-items: center; justify-content: center; color: var(--ink) }
 
 /* ─── Process section ─────────────────────────────────────── */
 .process-section { background: var(--wash); padding: 80px 0 }
@@ -230,22 +245,22 @@ details p { margin: 0 0 20px; font-size: 13px; line-height: 1.75; color: var(--b
 .quote-form input:focus, .quote-form select:focus, .quote-form textarea:focus { border-color: #72a1d9; box-shadow: 0 0 0 3px rgba(114,161,217,.18) }
 .quote-form textarea { resize: vertical }
 .quote-form .button { align-self: flex-start }
-.quote-models { border: 0; padding: 0; margin: 0; display: flex; flex-direction: column }
-.quote-models legend { font-size: 12px; font-weight: 600; color: #35455e; margin-bottom: 8px }
-.quote-model { border: 1px solid #e1e6ed; border-bottom: 0; padding: 10px 12px; display: flex; align-items: center; justify-content: space-between; gap: 10px }
-.quote-model:last-child { border-bottom: 1px solid #e1e6ed; border-radius: 0 0 var(--r) var(--r) }
-.quote-models .quote-model:first-of-type { border-radius: var(--r) var(--r) 0 0 }
-.quote-model.selected { background: #f5f8fd }
-.quote-model > label { display: flex; align-items: center; gap: 9px; cursor: pointer }
-.quote-model > label input { width: 13px; height: 13px; accent-color: var(--blue) }
-.quote-model-thumb { width: 42px; height: 48px; position: relative; background: var(--wash); border-radius: 4px; overflow: hidden; flex-shrink: 0 }
-.quote-model-thumb img { object-fit: cover }
-.quote-model-name b { display: block; font-size: 12px; color: var(--navy) }
-.quote-model-name small { font-size: 10px; color: var(--muted) }
-.quote-model-options { display: flex; align-items: center; gap: 8px }
-.quote-model-options > label { display: flex; flex-direction: column; gap: 3px; font-size: 10px; color: var(--muted) }
-.quote-model-options input, .quote-model-options select { padding: 5px 6px; min-width: 56px; width: 64px; font-size: 11px }
-.remove-quote-line { border: 0; background: none; color: #a0abb8; font-size: 11px; padding: 0 }
+.quote-models { border: 0; padding: 0; margin: 0 }
+.quote-models legend { font-size: 12px; font-weight: 600; color: #35455e; margin-bottom: 12px; display: block }
+.quote-models-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px }
+.quote-model { border: 1px solid #e1e6ed; border-radius: 8px; padding: 12px; display: flex; flex-direction: column; gap: 8px; transition: border-color .15s, background .15s }
+.quote-model.selected { background: #f0f6ff; border-color: #93b8e8 }
+.quote-model > label { display: flex; align-items: center; gap: 10px; cursor: pointer }
+.quote-model > label input { width: 14px; height: 14px; accent-color: var(--blue); flex-shrink: 0 }
+.quote-model-thumb { width: 52px; height: 60px; position: relative; background: #f4f6f8; border-radius: 6px; overflow: hidden; flex-shrink: 0 }
+.quote-model-thumb img { object-fit: contain; padding: 4px }
+.quote-model-name b { display: block; font-size: 12px; font-weight: 600; color: var(--navy); line-height: 1.3 }
+.quote-model-name small { font-size: 11px; color: var(--muted) }
+.quote-model-price { font-size: 12px; font-weight: 700; color: var(--blue); padding: 0 2px }
+.quote-model-options { display: flex; align-items: center; gap: 8px; padding-top: 8px; border-top: 1px solid #e8edf3; flex-wrap: wrap }
+.quote-model-options > label { display: flex; flex-direction: column; gap: 3px; font-size: 10px; color: var(--muted); flex: 1; min-width: 56px }
+.quote-model-options input, .quote-model-options select { padding: 5px 6px; font-size: 11px; border: 1px solid #d8dde5; border-radius: 4px; width: 100% }
+.remove-quote-line { border: 0; background: none; color: #a0abb8; font-size: 11px; padding: 0; white-space: nowrap }
 .remove-quote-line:hover { color: #c04040 }
 .quote-summary { background: var(--wash); border-radius: var(--r); padding: 14px 16px }
 .quote-summary strong { display: block; font-size: 12px; font-weight: 600; color: var(--navy); margin-bottom: 8px }
@@ -314,33 +329,7 @@ details p { margin: 0 0 20px; font-size: 13px; line-height: 1.75; color: var(--b
 .article-cta { text-align: center; margin-top: 48px; padding: 48px; background: var(--wash); border-radius: 10px }
 .article-cta h2 { font-size: 24px; font-weight: 500; letter-spacing: -.04em; color: var(--navy); margin: 0 0 16px }
 
-/* ─── Animations ───────────────────────────────────────────── */
-@keyframes fade-up {
-  from { opacity: 0; transform: translateY(18px) }
-  to   { opacity: 1; transform: translateY(0) }
-}
-@keyframes fade-in {
-  from { opacity: 0 }
-  to   { opacity: 1 }
-}
-@keyframes slide-in-right {
-  from { opacity: 0; transform: translateX(20px) scale(.98) }
-  to   { opacity: 1; transform: translateX(0) scale(1) }
-}
-
-/* Page-load hero */
-.public-shell .site-header   { animation: fade-in .4s ease-out both }
-.hero-copy > *                { animation: fade-up .6s cubic-bezier(.2,.7,.2,1) both }
-.hero-copy > *:nth-child(1)   { animation-delay: .04s }
-.hero-copy > *:nth-child(2)   { animation-delay: .10s }
-.hero-copy > *:nth-child(3)   { animation-delay: .17s }
-.hero-image                   { animation: slide-in-right .75s cubic-bezier(.2,.7,.2,1) .08s both }
-.hero-image-inset             { animation: fade-up .55s ease-out .45s both }
-
-/* Scroll reveal */
-.reveal { opacity: 0; transform: translateY(16px); transition: opacity .55s cubic-bezier(.2,.7,.2,1), transform .55s cubic-bezier(.2,.7,.2,1) }
-.revealed { opacity: 1; transform: translateY(0) }
-.stock-card.reveal, .category-card.reveal, .article-card.reveal { transition-delay: calc(var(--i, 0) * 60ms) }
+/* ─── Animations — handled by Framer Motion (components/motion.tsx) ── */
 
 /* ─── Responsive ───────────────────────────────────────────── */
 @media (max-width: 1024px) {
@@ -392,8 +381,12 @@ details p { margin: 0 0 20px; font-size: 13px; line-height: 1.75; color: var(--b
   .footer-links { flex-direction: column; gap: 24px }
   .footer-bottom { flex-direction: column; align-items: flex-start; gap: 6px }
   .form-grid { grid-template-columns: 1fr }
+  .quote-models-grid { grid-template-columns: repeat(2, 1fr) }
   .catalogue-toolbar { gap: 10px }
   .bulk-select-panel { flex-direction: column; align-items: flex-start }
+  .bulk-row { grid-template-columns: 1fr 72px 100px 100px; gap: 10px; padding: 10px 16px }
+  .bulk-row-head { padding: 8px 16px }
+  .bulk-panel-header { padding: 16px }
   .section { padding-top: 56px; padding-bottom: 56px }
   .process-section { padding: 56px 0 }
   .faq-section { padding: 56px 0 }
@@ -403,6 +396,10 @@ details p { margin: 0 0 20px; font-size: 13px; line-height: 1.75; color: var(--b
 @media (max-width: 480px) {
   .stock-grid { grid-template-columns: 1fr }
   .category-grid { grid-template-columns: 1fr 1fr }
+  .bulk-row { grid-template-columns: 1fr auto }
+  .bulk-storage, .bulk-price { display: none }
+  .bulk-row-head span:nth-child(2), .bulk-row-head span:nth-child(3) { display: none }
+  .quote-models-grid { grid-template-columns: 1fr }
 }
 
 /* ─── Admin workspace ─────────────────────────────────────── */

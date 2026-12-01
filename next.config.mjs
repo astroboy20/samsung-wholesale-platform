@@ -9,6 +9,7 @@ const nextConfig = {
       { protocol: 'https', hostname: 'images.samsung.com', pathname: '/is/image/**' },
       { protocol: 'https', hostname: 'api.samsungmobilepress.com', pathname: '/api/v1/file/**' },
       { protocol: 'https', hostname: 'images.unsplash.com', pathname: '/**' },
+      { protocol: 'https', hostname: 'fdn2.gsmarena.com', pathname: '/vv/bigpic/**' },
     ],
   },
   async headers() {

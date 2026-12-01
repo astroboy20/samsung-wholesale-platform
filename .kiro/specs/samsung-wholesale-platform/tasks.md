@@ -1,0 +1,804 @@
+# Implementation Plan: Samsung Wholesale Platform
+
+## Overview
+
+Build the complete Boadel Mobile Wholesale platform by extending the existing Next.js App Router shell with a Supabase backend. The work is organised into nine phases that must be executed in order: foundation first, then public site, then admin dashboard, then measurement, then the autonomous content engine, then automation jobs, then the MCP layer, then SEO/analytics, and finally the test suite.
+
+The implementation language is **TypeScript** throughout — matching the existing codebase.
+
+---
+
+## Tasks
+
+---
+
+### Phase 1 — Foundation: Supabase, Schema, Auth, RLS
+
+- [ ] 1. Install and configure Supabase client packages
+  - Add `@supabase/supabase-js` and `@supabase/ssr` to `package.json`
+  - Create `lib/supabase/server.ts` exporting a `createServerClient()` factory using `NEXT_PUBLIC_SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY`
+  - Create `lib/supabase/browser.ts` exporting a singleton browser client using the anon key
+  - Create `lib/supabase/middleware.ts` with a `withAuth` helper that reads the session cookie and refreshes tokens
+  - Add all required environment variables to `.env.local.example` with descriptive comments; never commit real values
+  - _Requirements: 14.1, 15.5_
+
+- [ ] 2. Write the complete database migration
+  - [ ] 2.1 Create `supabase/migrations/001_initial_schema.sql`
+    - Define all 24 tables in dependency order: `admin_users`, `batches`, `devices`, `stock_movements`, `leads`, `lead_status_history`, `follow_up_sequences`, `enquiries`, `pricing_rules`, `quotations`, `quotation_versions`, `quotation_lines`, `orders`, `order_lines`, `payments`, `dispatch_records`, `topics`, `articles`, `content_review_results`, `workflows`, `workflow_runs`, `audit_logs`, `settings`, `contact_submissions`, `mcp_tool_logs`
+    - Apply all `check` constraints, `unique` indexes, and default values exactly as specified in the design
+    - Insert default `settings` rows: `low_stock_threshold=10`, `quotation_approval_limit_ngn=5000000`, `quotation_validity_days=14`, `email_sender_name`, `email_sender_address`, `content_publish_cadence_days=2`, `gtm_container_id`, `gsc_site_url`, `payment_webhook_secret`
+    - _Requirements: 1.1, 7.2, 15.1_
+
+  - [ ] 2.2 Create `supabase/migrations/002_rls_policies.sql`
+    - Enable RLS on all tables
+    - Create the `auth.admin_role()` helper function
+    - Apply public read policies for `devices` (`status != 'Archived'`) and `articles` (`status = 'Published'`)
+    - Apply Viewer, Editor, Approver, and Super Admin policies per the design's RLS matrix
+    - Apply buyer-scoped policies for `enquiries`, `quotations`, and `contact_submissions`
+    - _Requirements: 14.2, 14.4_
+
+  - [ ] 2.3 Create `supabase/migrations/003_storage_buckets.sql`
+    - Create six storage buckets: `device-images`, `device-videos`, `quotation-pdfs`, `import-files`, `editorial-images`, `site-assets`
+    - Apply public read policy to `device-images`, `device-videos`, `editorial-images`, `site-assets`
+    - Apply admin-only read policy to `quotation-pdfs` and `import-files`
+    - _Requirements: 1.8_
+
+  - [ ] 2.4 Create `supabase/migrations/004_triggers.sql`
+    - Write a `trim_workflow_runs` trigger that keeps only the most recent 500 `workflow_runs` rows per workflow after each INSERT
+    - Write an `update_updated_at` trigger function and attach it to all tables with an `updated_at` column
+    - _Requirements: 13.6_
+
+- [ ] 3. Set up Admin authentication with Supabase Auth
+  - [ ] 3.1 Create `app/admin/login/page.tsx` — a Server Component that renders an email/password sign-in form
+    - Use Supabase Auth `signInWithPassword`; on success, redirect to `/admin` or the `returnTo` query parameter
+    - _Requirements: 14.1, 14.3_
+
+  - [ ] 3.2 Create `app/admin/layout.tsx` — the auth-gating Server Component
+    - Call `createServerClient().auth.getUser()` and verify an `admin_users` row exists for the returned `auth_id`
+    - If unauthenticated, redirect to `/admin/login?returnTo={originalPath}`
+    - Render the `AdminWorkspace` shell and a `RealtimeProvider` context for authenticated users
+    - _Requirements: 14.3_
+
+  - [ ] 3.3 Create `lib/admin-auth.ts`
+    - Export a `ROLE_PERMISSIONS` map covering all four roles and all permission strings defined in the design
+    - Export a `checkPermission(role, permission)` function that returns `boolean`
+    - Export a `requirePermission(permission)` middleware factory for use in Route Handlers — returns HTTP 403 and writes to `audit_logs` on denial
+    - _Requirements: 14.2, 14.4, 14.5_
+
+- [ ] 4. Checkpoint — Verify Supabase foundation
+  - Run `supabase db reset` locally; confirm all migrations apply cleanly and all tables, RLS policies, and storage buckets are present. Ask the user if any questions arise.
+
+---
+
+### Phase 2 — Public B2B Website
+
+- [ ] 5. Connect the stock catalogue to Supabase
+  - [ ] 5.1 Create `app/wholesale-stock/page.tsx` as a Server Component
+    - Replace the static `phones.ts` import with a `createServerClient()` query: `SELECT * FROM devices WHERE status != 'Archived' ORDER BY series`
+    - Pass the fetched devices to `StockPage` as a prop; update `StockPage` to accept a `devices` prop instead of reading from `phones.ts`
+    - Use `cache: 'no-store'` to serve live inventory data
+    - _Requirements: 2.1, 2.6_
+
+  - [ ] 5.2 Update `components/pages/StockPage.tsx` and `components/catalogue/ProductList.tsx`
+    - Remove the `phones.ts` import; accept `devices: Device[]` from Supabase as props
+    - Pass `grade` and `quantity_available` from each device row down to `ProductCard`; mark SKUs with `quantity_available === 0` as Out of Stock visually
+    - Update `BulkEnquiry` to use the same live device data
+    - _Requirements: 2.1, 2.4, 2.5_
+
+  - [ ] 5.3 Create `app/api/inventory/route.ts` — GET handler
+    - Accept optional query params `series`, `model`, `grade`, `status`; validate with Zod
+    - Query `devices` with matching filters; return JSON array
+    - Enforce response within 400 ms by adding a Supabase index on `(series, status)`
+    - _Requirements: 2.2, 2.3_
+
+- [ ] 6. Implement the Enquiry / Quote Request submission flow
+  - [ ] 6.1 Create `app/api/enquiries/route.ts` — POST handler
+    - Validate the request body with a Zod schema covering all required fields (full name, business name, email, phone, country, delivery_destination, device_lines, notes)
+    - Generate a unique `reference` (format `ENQ-{YYYYMMDD}-{random4hex}`)
+    - INSERT the `enquiries` row; create or match a `leads` row (deduplication by `lower(email)`)
+    - Enqueue a confirmation email job to pgmq; return the new enquiry reference as JSON
+    - _Requirements: 3.3, 3.5, 6.1, 6.2_
+
+  - [ ] 6.2 Update `components/catalogue/QuoteForm.tsx`
+    - Replace the `setSent(true)` mock with a real `fetch('/api/enquiries', { method: 'POST', body })` call
+    - Display inline field-level validation errors from the API response before submission
+    - Push a `generate_lead` event to `window.dataLayer` on successful submission
+    - _Requirements: 3.1, 3.2, 3.3, 11.2_
+
+  - [ ] 6.3 Update `components/catalogue/BulkEnquiry.tsx`
+    - Change the `href` link to also work for the quote form flow after Supabase integration
+    - Ensure pre-population of device lines from URL params is preserved
+    - _Requirements: 2.5_
+
+- [ ] 7. Connect the blog to Supabase
+  - [ ] 7.1 Create `app/blog/page.tsx` as a Server Component
+    - Replace the static `articles.ts` import with a `createServerClient()` query: `SELECT id, slug, title, category, excerpt, published_at, estimated_read_time_min, featured_image_url FROM articles WHERE status = 'Published' ORDER BY published_at DESC`
+    - Pass results to `BlogPage`; use `revalidate: 600` (10-minute ISR) to stay fresh
+    - _Requirements: 4.1, 9.8_
+
+  - [ ] 7.2 Update `components/pages/BlogPage.tsx`
+    - Remove the `articles.ts` import; accept `articles: Article[]` as a prop
+    - Preserve all existing filter, search, and pagination logic — replace only the data source
+    - _Requirements: 4.1, 4.2, 4.3, 4.6_
+
+  - [ ] 7.3 Create `app/blog/[slug]/page.tsx` as a Server Component
+    - Fetch the article by slug: `SELECT * FROM articles WHERE slug = $slug AND status = 'Published'`
+    - Return 404 if not found
+    - Pass data to `ArticlePage`; include JSON-LD Article structured data in the page `<head>`
+    - _Requirements: 4.5_
+
+  - [ ] 7.4 Create `app/sitemap.xml/route.ts`
+    - Query all published articles and all static public pages; generate a valid XML sitemap
+    - Set `Cache-Control: s-maxage=600` so the sitemap is refreshed within 10 minutes of a new publication
+    - _Requirements: 4.4, 10.5_
+
+- [ ] 8. Build supporting public pages
+  - [ ] 8.1 Create `app/about/page.tsx`, `app/privacy-policy/page.tsx`, and `app/terms-of-service/page.tsx`
+    - Fetch page content from the `settings` table (or a dedicated `pages` table if preferred) using a Server Component
+    - Render rich text content; return 404 if content is not configured
+    - _Requirements: 5.1, 5.4_
+
+  - [ ] 8.2 Update `components/pages/ContactPage.tsx` and wire `app/contact/page.tsx`
+    - Create `app/api/contact/route.ts` — POST handler: validate fields, INSERT into `contact_submissions`, enqueue confirmation email
+    - Replace the existing mock submit with a real `fetch('/api/contact', { method: 'POST', body })` call
+    - _Requirements: 5.2, 5.3_
+
+- [ ] 9. Implement cookie consent and GTM
+  - [ ] 9.1 Create `components/site/CookieBanner.tsx`
+    - Client Component: on first visit with no `boadel_consent` cookie, render a banner with "Accept" and "Decline" buttons
+    - On "Accept", set `boadel_consent=granted` (1-year expiry) and push `consent_update` to `window.dataLayer`
+    - On "Decline", set `boadel_consent=denied` and block analytics scripts
+    - _Requirements: 5.5, 11.1_
+
+  - [ ] 9.2 Create `components/site/GtmScript.tsx`
+    - Server Component: read `boadel_consent` cookie; render the GTM container `<script>` tag only when consent is granted
+    - Load the GTM container ID from `NEXT_PUBLIC_GTM_CONTAINER_ID`
+    - _Requirements: 11.1_
+
+  - [ ] 9.3 Update `app/layout.tsx`
+    - Import and render `CookieBanner` and `GtmScript`
+    - Add `verification.google: process.env.GSC_VERIFICATION_TOKEN` to the `metadata` export
+    - _Requirements: 11.1, 11.6_
+
+  - [ ] 9.4 Add GTM data layer events to public site Client Components
+    - Push `view_item` from `ProductCard` when it enters the viewport (Intersection Observer)
+    - Push `begin_checkout` from `BulkEnquiry` when the user clicks "Continue to quote"
+    - Push `page_view` from a `usePathname` effect in a `components/site/PageViewTracker.tsx` Client Component mounted in the root layout
+    - _Requirements: 11.3, 11.4, 11.5_
+
+- [ ] 10. Checkpoint — Verify public site with live data
+  - Confirm catalogue renders devices from Supabase, enquiry form submits to the API, blog renders from Supabase, sitemap returns valid XML, and GTM script loads after consent. Ask the user if any questions arise.
+
+---
+
+### Phase 3 — Admin Dashboard Core
+
+- [ ] 11. Set up Admin app structure and shared data infrastructure
+  - Create the full `app/admin/` route tree as defined in the design: `inventory`, `stock-intake`, `buyers`, `enquiries`, `quotations/[id]`, `orders`, `payments`, `fulfilment`, `content/calendar`, `seo`, `analytics`, `automation`, `mcp`, `settings`
+  - Each route exports a minimal Server Component that passes data to the corresponding Client Component; stub out unimplemented sections with `<SectionPlaceholder />`
+  - Create `lib/admin-data.ts` with typed fetch helpers for each domain (wraps `fetch('/api/...')` with error handling)
+  - _Requirements: 14.2_
+
+- [ ] 12. Build Inventory Management admin module
+  - [ ] 12.1 Create `components/admin/InventoryTable.tsx`
+    - Paginated, searchable, filterable table (model, storage, grade, batch ref, available, reserved, status)
+    - Fetch data from `GET /api/inventory`; support query params `series`, `model`, `grade`, `status`
+    - Render the Low Stock status badge and "Out of Stock" indicator
+    - _Requirements: 1.1, 1.3, 1.7_
+
+  - [ ] 12.2 Create `app/api/inventory/route.ts` — POST handler
+    - Validate body with Zod; INSERT `devices` row; INSERT `batches` row if new batch
+    - Write to `audit_logs`; return created device JSON
+    - _Requirements: 1.1, 1.2, 14.5_
+
+  - [ ] 12.3 Create `app/api/inventory/[id]/route.ts` — PATCH and DELETE handlers
+    - PATCH: validate fields, UPDATE `devices`; use a serializable transaction for quantity changes; reject if `quantity_available` would go negative (HTTP 422)
+    - DELETE: set `status = 'Archived'` (soft delete only); write audit log
+    - INSERT `stock_movements` row on every quantity change
+    - _Requirements: 1.4, 1.5, 1.6, 14.5_
+
+  - [ ] 12.4 Create `components/admin/BatchIntakeForm.tsx` and `app/api/inventory/batches/route.ts`
+    - Form collects: batch reference, intake date, supplier, quantity received, notes, and one or more device lines
+    - POST handler: generate unique batch reference if not provided; INSERT `batches` and all `devices` rows; INSERT `stock_movements` with `movement_type = 'intake'`
+    - _Requirements: 1.2_
+
+- [ ] 13. Build CRM and Lead Management admin module
+  - [ ] 13.1 Create `app/api/leads/route.ts` — GET handler
+    - Support query params for `status`, `search`, `assigned_admin`, pagination; return lead list with `enquiry_count`
+    - _Requirements: 6.7_
+
+  - [ ] 13.2 Create `app/api/leads/[id]/status/route.ts` — POST handler
+    - Validate `new_status` against the allowed enum; UPDATE `leads.status`; INSERT `lead_status_history` row; write audit log
+    - _Requirements: 6.4, 14.5_
+
+  - [ ] 13.3 Create `components/admin/LeadList.tsx` and `components/admin/LeadDetail.tsx`
+    - `LeadList`: searchable/filterable table with buyer name, company, status, score, last activity, enquiry count
+    - `LeadDetail`: timeline view of `lead_status_history`; status change control; linked enquiries and quotations list
+    - _Requirements: 6.3, 6.7_
+
+  - [ ] 13.4 Create `app/api/enquiries/route.ts` — GET handler (admin view)
+    - Return all enquiries with lead linkage; support filtering by status, search by reference or buyer name
+    - _Requirements: 6.7_
+
+- [ ] 14. Build Quotation Engine admin module
+  - [ ] 14.1 Create `app/api/quotations/route.ts` — POST handler
+    - Accept `lead_id`; SELECT lead + device lines; SELECT active `pricing_rules`
+    - Apply tier discount calculation per design spec; INSERT `quotations`, `quotation_lines`, `quotation_versions[v1]`
+    - Generate unique reference (`QT-{YYYYMMDD}-{random4hex}`); return draft quotation JSON
+    - _Requirements: 7.1, 7.2_
+
+  - [ ] 14.2 Create `app/api/quotations/[id]/route.ts` — GET and PATCH handlers
+    - PATCH: before modifying lines, INSERT a `quotation_versions` snapshot of the current state; then UPDATE `quotation_lines` and recalculate `total_ngn`
+    - Enforce approval gate: if `total_ngn > quotation_approval_limit_ngn` and `approved_by` is null, reject send actions with HTTP 422
+    - _Requirements: 7.3, 7.4_
+
+  - [ ] 14.3 Create `app/api/quotations/[id]/approve/route.ts` — POST handler
+    - Verify requesting user has role `Approver` or `Super Admin`; set `approved_by` and `status = 'Approved'`; write audit log
+    - _Requirements: 7.4_
+
+  - [ ] 14.4 Create `app/api/quotations/[id]/pdf/route.ts` — POST handler
+    - Invoke the `pdf-generator` Edge Function with `quotation_id`; wait for the returned `pdf_url`; update `quotations.pdf_url`
+    - _Requirements: 7.5_
+
+  - [ ] 14.5 Create `app/api/quotations/accept/[token]/route.ts` — POST handler
+    - Look up quotation by `accept_token`; verify not Expired; set `status = 'Accepted'`, `accepted_at = now()`; INSERT `orders` and `order_lines` from quotation data; UPDATE `leads.status = 'Converted'`; stop active follow-up sequences
+    - _Requirements: 7.7, 6.6_
+
+  - [ ] 14.6 Create `components/admin/QuotationEditor.tsx`
+    - Versioned line-item editor; pricing tier preview; approval status badge; "Send" button (gated by approval); version history drawer
+    - _Requirements: 7.1–7.5_
+
+- [ ] 15. Build Orders and Fulfilment admin module
+  - [ ] 15.1 Create `app/api/orders/route.ts` — GET and POST handlers
+    - GET: filterable by `status`; searchable by reference or buyer name
+    - POST (manual order creation): validate body; INSERT `orders` and `order_lines`; set initial status `Pending Payment`
+    - _Requirements: 8.1, 8.5_
+
+  - [ ] 15.2 Create `app/api/orders/[id]/route.ts` — PATCH handler
+    - Support status transitions with business-rule enforcement (e.g., Paid → reserves inventory, Cancelled → releases inventory)
+    - On cancellation: release reserved quantities atomically; record `cancellation_reason` and `cancelled_by`; write audit log
+    - _Requirements: 8.2, 8.3, 8.6_
+
+  - [ ] 15.3 Create `app/api/orders/[id]/dispatch/route.ts` — POST handler
+    - INSERT `dispatch_records` with `quantity_dispatched`, `tracking_reference`, `carrier`, `dispatched_at`
+    - UPDATE `orders.status = 'Dispatched'`; enqueue dispatch confirmation email
+    - Decrement `devices.quantity_reserved` by dispatched amount; INSERT `stock_movements` with `movement_type = 'dispatch'`
+    - _Requirements: 1.5, 8.4_
+
+  - [ ] 15.4 Create `app/api/webhooks/payment/route.ts` — POST handler
+    - Verify HMAC signature against `payment_webhook_secret` from `settings`; reject with 401 if invalid
+    - Match payment to order by reference; INSERT `payments` row; UPDATE `orders.status = 'Paid'`
+    - _Requirements: 8.7_
+
+  - [ ] 15.5 Create `components/admin/OrderList.tsx`
+    - Filterable/searchable order table; status filter chips; dispatch action button
+    - _Requirements: 8.5_
+
+- [ ] 16. Build Admin dashboard overview and Realtime notifications
+  - [ ] 16.1 Create `components/admin/RealtimeToast.tsx`
+    - Subscribe to `admin-notifications` Supabase Realtime channel; handle `enquiries INSERT`, `devices UPDATE (Low Stock)`, `workflow_runs UPDATE (Failed)`, `quotations UPDATE (Accepted)` events
+    - Display toast notifications with appropriate messages; dismiss after 2.8 seconds
+    - _Requirements: 1.3, 13.1_
+
+  - [ ] 16.2 Connect the Admin overview dashboard to real data
+    - Replace static mock data in `AdminWorkspace` with live metrics from API route `/api/analytics?summary=true`
+    - Connect the inventory panel to `GET /api/inventory`; connect workflow panel to `GET /api/automation/workflows`
+    - _Requirements: 16.1_
+
+- [ ] 17. Build Settings and User Management module
+  - [ ] 17.1 Create `app/api/settings/route.ts` — GET and PATCH handlers
+    - GET: return all settings; mask secret fields with `••••••••`
+    - PATCH: validate new value; write to `settings`; INSERT audit log entry with before/after values
+    - _Requirements: 15.1, 15.2, 32 (credentials never exposed)_
+
+  - [ ] 17.2 Create `app/api/admin/users/route.ts` — GET, POST, PATCH handlers
+    - GET: list all admin users
+    - POST: create Supabase Auth account + `admin_users` row; assign role; send invite email
+    - PATCH: update `role` or `is_active`; invalidate existing session if deactivated; write audit log
+    - _Requirements: 15.3_
+
+  - [ ] 17.3 Create `components/admin/SettingsPanel.tsx`
+    - Tabs: General, Integrations, Users & Permissions, Audit Log
+    - Settings form with masked inputs for secret values; user list with role dropdowns and deactivate controls
+    - _Requirements: 15.1–15.4_
+
+- [ ] 18. Checkpoint — Verify admin dashboard core
+  - Confirm inventory CRUD, batch intake, CRM lead management, quotation creation and approval flow, order dispatch, payment webhook, and settings update all work end to end. Ask the user if any questions arise.
+
+---
+
+### Phase 4 — Google Measurement
+
+- [ ] 19. Complete Google Measurement instrumentation
+  - [ ] 19.1 Verify GTM script loads correctly after consent (from Phase 2 task 9)
+    - Write a unit test that renders `GtmScript` with `boadel_consent=granted` cookie set and asserts the `<script>` tag is present in the output
+    - Write a unit test that renders `GtmScript` with no consent cookie and asserts no `<script>` tag is present
+    - _Requirements: 11.1_
+
+  - [ ] 19.2 Audit all GTM data layer pushes
+    - Confirm `page_view` fires on every client-side navigation using `usePathname` in `PageViewTracker`
+    - Confirm `view_item` fires when a `ProductCard` enters the viewport
+    - Confirm `begin_checkout` fires on the BulkEnquiry "Continue to quote" click
+    - Confirm `generate_lead` fires on successful enquiry form submission
+    - Add `contact_form_submit` push to the Contact form success handler
+    - _Requirements: 11.2–11.5_
+
+  - [ ] 19.3 Verify GSC verification meta tag renders
+    - Write a unit test that renders `app/layout.tsx` metadata and asserts `verification.google` equals `process.env.GSC_VERIFICATION_TOKEN`
+    - _Requirements: 11.6_
+
+---
+
+### Phase 5 — Autonomous Content Engine
+
+- [ ] 20. Set up Content Studio admin UI
+  - [ ] 20.1 Create `components/admin/ContentStudio.tsx`
+    - Full pipeline view with status columns: Draft, Generating, Quality Review, Needs Review, Scheduled, Published, Needs Refresh
+    - Each article card shows: title, topic cluster, quality check score (N/8), status, last updated
+    - "Create batch" button to trigger `POST /api/content/batch`; manual status override controls
+    - _Requirements: 9.10_
+
+  - [ ] 20.2 Create `app/api/content/articles/route.ts` — GET and POST handlers
+    - GET: return articles with optional `status` filter and pagination
+    - POST: create a manual draft article; validate required fields with Zod
+    - _Requirements: 9.10_
+
+  - [ ] 20.3 Create `app/api/content/articles/[id]/route.ts` — PATCH handler
+    - Allow Admin to override article status (e.g., approve a Needs Review article, archive)
+    - Write audit log entry
+    - _Requirements: 9.6, 9.10_
+
+  - [ ] 20.4 Create `app/api/content/topics/route.ts` — GET handler
+    - Return candidate topics ordered by `score DESC`; include `is_duplicate` and `status` fields
+    - _Requirements: 9.1_
+
+- [ ] 21. Implement the Topic Discovery Edge Function
+  - Create `supabase/functions/topic-discovery/index.ts`
+  - Accept a `seed_keywords: string[]` input; call the configured AI provider to analyse keyword gaps against existing published articles
+  - For each candidate: compute a 0–25 score from five criteria (business relevance, search intent, evidence quality, originality, practical usefulness); set `is_duplicate = true` if semantic similarity > 0.85 to any published/scheduled article title
+  - INSERT rows into `topics`; for topics scoring >= 15 and `is_duplicate = false`, INSERT a draft `articles` row with `status = 'Draft'` and enqueue a `content-generation` message
+  - Register this function in `workflows` table as `topic-discovery` with `cron_expression = '0 5 * * 1'`
+  - _Requirements: 9.1, 9.2, 9.3_
+
+- [ ] 22. Implement the Content Generation Edge Function
+  - Create `supabase/functions/content-generation/index.ts`
+  - Dequeue from pgmq; SELECT topic + editorial guidelines from `settings`; call AI provider to generate: title, structured sections, meta description, estimated read time
+  - UPDATE `articles` with `body_md`, `title`, `meta_description`, `estimated_read_time_min`, `status = 'Quality Review'`
+  - Enqueue a `quality-review` job for the article
+  - Register as `content-generation` event-driven workflow
+  - _Requirements: 9.4_
+
+- [ ] 23. Implement the Quality Review Edge Function
+  - Create `supabase/functions/quality-review/index.ts`
+  - Dequeue from pgmq; run all 8 checks:
+    1. Word count >= 400
+    2. At least one internal link
+    3. Keyword density 0.5%–3%
+    4. Meta description 120–160 characters
+    5. At least one H2 heading
+    6. AI-assessed factual plausibility
+    7. Semantic similarity < 0.85 to published articles
+    8. Flesch-Kincaid grade <= 14
+  - INSERT `content_review_results` row
+  - If all checks pass: calculate next available `scheduled_at` slot (latest existing scheduled article + `content_publish_cadence_days`); UPDATE `articles.status = 'Scheduled'`
+  - If any check fails: request AI correction, re-run only the failed checks; if second pass fails, UPDATE `articles.status = 'Needs Review'`
+  - Register as `quality-review` event-driven workflow
+  - _Requirements: 9.5, 9.6, 9.7_
+
+- [ ] 24. Implement the Article Publisher Edge Function
+  - Create `supabase/functions/article-publisher/index.ts`
+  - SELECT articles WHERE `scheduled_at <= now()` AND `status = 'Scheduled'`
+  - UPDATE each to `status = 'Published'`, `published_at = now()`
+  - Enqueue `sitemap-rebuild` job for each published article; call Next.js `revalidatePath('/blog')` and `revalidatePath('/blog/[slug]')` via `REVALIDATION_SECRET`
+  - Register as `article-publisher` with `cron_expression = '*/10 * * * *'`
+  - _Requirements: 9.8, 4.4_
+
+- [ ] 25. Implement the Article Refresh Edge Function
+  - Create `supabase/functions/article-refresh/index.ts`
+  - SELECT published articles older than 90 days; for each, check GSC impressions trend (call GSC API); if impressions are declining, UPDATE `articles.status = 'Needs Refresh'`, `refresh_flagged_at = now()`
+  - Register as `article-refresh` with `cron_expression = '0 6 1 * *'`
+  - _Requirements: 9.9_
+
+- [ ] 26. Create `app/api/content/batch/route.ts` — POST handler
+  - Validate `seed_keywords: string[]` input; invoke the `topic-discovery` Edge Function; return a workflow run ID for tracking
+  - _Requirements: 9.1, 12.3_
+
+- [ ] 27. Checkpoint — Verify content engine
+  - Trigger a topic-discovery batch from the Content Studio; verify topics are scored and inserted; verify an article draft is created; verify the quality review runs; confirm a Scheduled article is published by the publisher function. Ask the user if any questions arise.
+
+---
+
+### Phase 6 — Automation & Background Jobs
+
+- [ ] 28. Implement the Stock Sync Edge Function
+  - Create `supabase/functions/stock-sync/index.ts`
+  - For each device: if `quantity_available == 0` → `status = 'Out of Stock'`; if `0 < quantity_available <= low_stock_threshold` → `status = 'Low Stock'`; otherwise → `status = 'Active'`
+  - Broadcast a `stock_updated` event on the `public-catalogue` Realtime channel
+  - Call `revalidatePath('/wholesale-stock')` via Next.js revalidation API
+  - Register as `stock-sync` with `cron_expression = '* * * * *'` (every 60 seconds)
+  - _Requirements: 1.3, 2.6_
+
+- [ ] 29. Implement the Enquiry Confirmation email job
+  - Create `supabase/functions/enquiry-confirmation/index.ts`
+  - Dequeue from pgmq on `enquiries INSERT` event; call Resend with the enquiry reference and device lines summary; mark job complete
+  - Implement the contact form confirmation email in the same function (separate queue)
+  - Register as `enquiry-confirmation` event-driven workflow
+  - _Requirements: 3.4, 5.3_
+
+- [ ] 30. Implement the Lead Scoring job
+  - Create `supabase/functions/lead-score/index.ts`
+  - Dequeue on `leads INSERT/UPDATE`; compute score from configurable criteria (enquiry quantity, country, business type); clamp to [1, 100]; UPDATE `leads.score` and `score_breakdown`
+  - Register as `lead-score` event-driven workflow
+  - _Requirements: 6.3_
+
+- [ ] 31. Implement the Follow-up Emailer Edge Function
+  - Create `supabase/functions/follow-up-emailer/index.ts`
+  - SELECT `follow_up_sequences` WHERE `status = 'Pending'` AND `next_send_at <= now()` AND lead status is `Nurturing`
+  - For each sequence: call Resend with the configured step email; UPDATE `step_number`, `next_send_at` for the next step; mark `Completed` when all steps are done
+  - Register as `follow-up-emailer` with `cron_expression = '0 8 * * *'`
+  - _Requirements: 6.5_
+
+- [ ] 32. Implement Quotation Expiry, PDF Generator, and Dispatch Email jobs
+  - [ ] 32.1 Create `supabase/functions/quotation-expiry/index.ts`
+    - SELECT quotations WHERE `validity_expires_at < now()` AND status not in ('Expired', 'Accepted', 'Cancelled'); UPDATE each to `status = 'Expired'`; emit Admin notification via Realtime
+    - Register with `cron_expression = '30 7 * * *'`
+    - _Requirements: 7.6_
+
+  - [ ] 32.2 Create `supabase/functions/pdf-generator/index.ts`
+    - SELECT quotation + lines + lead + pricing rules; render PDF using `@react-pdf/renderer`; upload to `quotation-pdfs` bucket; UPDATE `quotations.pdf_url`
+    - _Requirements: 7.5_
+
+  - [ ] 32.3 Create `supabase/functions/dispatch-emailer/index.ts`
+    - Dequeue on dispatch event; call Resend with tracking reference and order summary; mark job complete
+    - _Requirements: 8.4_
+
+- [ ] 33. Implement Sitemap Rebuild and Analytics Aggregate jobs
+  - [ ] 33.1 Create `supabase/functions/sitemap-rebuild/index.ts`
+    - Dequeue on article Published event; regenerate the full XML sitemap; write to `site-assets` bucket as `sitemap.xml`; call `revalidatePath('/sitemap.xml')`
+    - _Requirements: 4.4, 10.5_
+
+  - [ ] 33.2 Create `supabase/functions/analytics-aggregate/index.ts`
+    - Pull daily enquiry counts from the `enquiries` table; pull GSC data via the GSC API; write aggregate results to a dedicated `analytics_daily` table or JSON blob in `site-assets`
+    - Register with `cron_expression = '0 1 * * *'`
+    - _Requirements: 16.1, 16.4_
+
+- [ ] 34. Implement the Automation Centre admin module
+  - [ ] 34.1 Create `app/api/automation/workflows/route.ts` — GET handler
+    - Return all `workflows` rows with `last_run_at`, `last_run_duration_ms`, and the most recent `workflow_runs` status
+    - _Requirements: 13.1_
+
+  - [ ] 34.2 Create `app/api/automation/workflows/[id]/trigger/route.ts` — POST handler
+    - Require `Super Admin` or `Editor` role; invoke the corresponding Edge Function; INSERT a `workflow_runs` row with `trigger_source = 'manual'`
+    - _Requirements: 13.3_
+
+  - [ ] 34.3 Create `app/api/automation/emergency-stop/route.ts` — POST handler
+    - Require `Super Admin` role and an `{ confirm: true }` body field
+    - UPDATE all `workflows.is_paused = true`; INSERT a `workflow_runs` row for each paused workflow; write audit log
+    - _Requirements: 13.4, 13.5_
+
+  - [ ] 34.4 Create `components/admin/AutomationRegistry.tsx`
+    - Workflow list with status badges, last run time, duration, and manual trigger buttons
+    - Emergency Stop button with a confirmation modal; system health score (% successful runs last 30 days)
+    - _Requirements: 13.1, 13.2, 13.3, 13.4, 13.7_
+
+- [ ] 35. Implement Workflow Run Cleanup and Worker Health Score
+  - Create `supabase/functions/workflow-run-cleanup/index.ts`
+  - DELETE `workflow_runs` rows beyond the 500 most recent per workflow; register with `cron_expression = '0 3 * * 0'`
+  - Create `app/api/automation/health/route.ts` — GET handler: query `workflow_runs` for the last 30 days; compute `(completed_count / total_count) * 100`; return as JSON
+  - _Requirements: 13.6, 13.7_
+
+- [ ] 36. Checkpoint — Verify automation and background jobs
+  - Trigger each Edge Function manually from the Automation Centre; confirm workflow_runs are recorded; verify Emergency Stop pauses all workflows; verify cleanup trims runs correctly. Ask the user if any questions arise.
+
+---
+
+### Phase 7 — MCP Integration Layer
+
+- [ ] 37. Implement MCP public endpoint
+  - Create `app/api/mcp/public/route.ts`
+  - Implement `list_devices`, `get_device`, `get_stock_levels` tools; validate inputs against Zod schemas derived from the tool definitions
+  - Implement sliding window rate limiting (60 req/min/IP) using an in-memory counter backed by Supabase KV or a lightweight store; return HTTP 429 with `Retry-After` header when exceeded
+  - Log every invocation to `mcp_tool_logs` (SHA-256 hash of input payload, outcome, http_status)
+  - _Requirements: 12.1, 12.4, 12.5, 12.6_
+
+- [ ] 38. Implement MCP buyer endpoint
+  - Create `app/api/mcp/buyer/route.ts`
+  - Validate `Authorization: Bearer` header via `supabase.auth.getUser(token)`; return HTTP 401 if invalid
+  - Implement `submit_enquiry`, `get_quotation_status`, `accept_quotation` tools with Zod validation
+  - Log all invocations to `mcp_tool_logs`
+  - _Requirements: 12.2, 12.4, 12.5_
+
+- [ ] 39. Implement MCP admin endpoint
+  - Create `app/api/mcp/admin/route.ts`
+  - Validate bearer token for Admin role; return HTTP 403 if role is insufficient
+  - Implement `update_inventory`, `update_lead_status`, `trigger_content_batch`, `get_analytics_summary` tools
+  - Log all invocations to `mcp_tool_logs`; include `mcp_tool_logs` cleanup in the monthly job (delete rows older than 90 days)
+  - _Requirements: 12.3, 12.4, 12.5_
+
+- [ ] 40. Build MCP admin monitoring panel
+  - Create `components/admin/MCPRegistry.tsx`
+  - Display recent `mcp_tool_logs` rows: tool name, identity, outcome, http_status, invoked_at
+  - Show rate-limit hit counts; allow filtering by tool name and date range
+  - _Requirements: 12.5_
+
+---
+
+### Phase 8 — SEO Centre & Analytics Dashboard
+
+- [ ] 41. Build the SEO Centre admin module
+  - [ ] 41.1 Create `app/api/analytics/route.ts` — GET handler with GSC data
+    - Query the `analytics_daily` aggregate; query GSC API for impressions, clicks, average position, CTR for the requested date range
+    - Identify topic gaps: keywords with impressions > threshold and no matching Published Article
+    - _Requirements: 10.1, 10.2_
+
+  - [ ] 41.2 Implement per-article on-page SEO health check
+    - Create `lib/seo-checks.ts` with five check functions: title tag length (10–60 chars), meta description present, H1 present, internal link count >= 1, all images have alt text
+    - Compute `seo_health_score` as `passing_checks / 5`
+    - _Requirements: 10.3_
+
+  - [ ] 41.3 Create `components/admin/SEOCentre.tsx` (or extend the existing `seo` route page)
+    - GSC metrics table filterable by date range
+    - Topic gaps panel with "Create article" shortcut
+    - Article health scores table with failing checks highlighted for below-threshold articles
+    - _Requirements: 10.1–10.4_
+
+- [ ] 42. Build the Analytics Dashboard admin module
+  - [ ] 42.1 Create `components/admin/AnalyticsDashboard.tsx`
+    - Key metrics card: total enquiries, enquiry→quotation conversion rate, quotation→order conversion rate, total order value (NGN), avg order size (units), total published articles
+    - Channel attribution breakdown sourced from GA4 data via GTM/GA4 API or GTM-exported BigQuery data
+    - Time-series daily enquiry volume chart for the selected date range
+    - _Requirements: 16.1, 16.2, 16.3_
+
+  - [ ] 42.2 Implement staleness indicator
+    - In `app/api/analytics/route.ts`, include `last_refreshed_at` in the response
+    - In `AnalyticsDashboard`, if `last_refreshed_at < now() - 24h`, show a staleness banner with a "Refresh now" button that calls `POST /api/analytics/refresh`
+    - _Requirements: 16.5_
+
+  - [ ] 42.3 Add per-article content performance metrics
+    - In the Content Studio and SEO Centre, fetch and display organic impressions, clicks, and average position per article from the GSC aggregate data
+    - _Requirements: 16.4_
+
+---
+
+### Phase 9 — Test Suite
+
+- [ ] 43. Set up testing infrastructure
+  - Install `vitest`, `@vitest/coverage-v8`, `fast-check`, and `@testing-library/react` as dev dependencies
+  - Create `vitest.config.ts` configured for the Next.js App Router environment with TypeScript path aliases
+  - Create `__tests__/helpers/fixtures.ts` with factory functions for all major domain objects (Device, Lead, Quotation, Order, Article, Topic, WorkflowRun)
+  - _Requirements: (all — test foundation)_
+
+- [ ] 44. Write inventory property tests (`__tests__/properties/inventory.properties.test.ts`)
+  - [ ]* 44.1 Write property test for inventory quantity conservation (Property 1)
+    - Use `fast-check` arbitraries to generate sequences of reserve/release/dispatch/intake operations; assert that `quantity_available + quantity_reserved` before equals after for non-intake/non-dispatch operations, and that intake increases total and dispatch completion decreases total by the dispatched amount
+    - **Property 1: Inventory Quantity Conservation**
+    - **Validates: Requirements 1.4, 1.5, 8.3, 8.6**
+
+  - [ ]* 44.2 Write property test for non-negative inventory guard (Property 2)
+    - Generate a device with arbitrary `quantity_available` and a decrement larger than `quantity_available`; assert the operation is rejected and `quantity_available` is unchanged
+    - **Property 2: Non-negative Inventory Guard**
+    - **Validates: Requirements 1.6**
+
+  - [ ]* 44.3 Write property test for low-stock threshold invariant (Property 3)
+    - Generate arbitrary `quantity_available` and `threshold`; apply the status-derivation logic; assert status is `Low Stock` or `Out of Stock` iff `quantity_available <= threshold`
+    - **Property 3: Low-stock Threshold Invariant**
+    - **Validates: Requirements 1.3, 2.4**
+
+  - [ ]* 44.4 Write property test for batch reference uniqueness (Property 4)
+    - Generate a list of N batch creation calls; assert all resulting reference strings are distinct
+    - **Property 4: Batch Reference Uniqueness**
+    - **Validates: Requirements 1.2**
+
+- [ ] 45. Write catalogue property tests (`__tests__/properties/catalogue.properties.test.ts`)
+  - [ ]* 45.1 Write property test for catalogue filter correctness (Property 5)
+    - Generate a list of devices with arbitrary `series` and `model` values; apply a filter S; assert all returned devices have `series == S`; apply search Q; assert all returned models contain Q case-insensitively
+    - **Property 5: Catalogue Filter Correctness**
+    - **Validates: Requirements 2.2, 2.3**
+
+  - [ ]* 45.2 Write property test for blog filter and pagination correctness (Property 6)
+    - Generate N articles with arbitrary categories and content; apply a topic filter T; assert all returned articles have `category == T`; assert each page slice has at most 6 articles; apply keyword K; assert all returned articles contain K in title, excerpt, or body_md
+    - **Property 6: Blog Filter and Pagination Correctness**
+    - **Validates: Requirements 4.2, 4.3, 4.6**
+
+- [ ] 46. Write enquiry and lead property tests (`__tests__/properties/enquiry-lead.properties.test.ts`)
+  - [ ]* 46.1 Write property test for enquiry reference uniqueness and lead deduplication (Property 7)
+    - Generate N valid enquiry submissions; assert all references are distinct; submit M enquiries sharing the same email; assert exactly one lead record exists for that email
+    - **Property 7: Enquiry Reference Uniqueness and Lead Deduplication**
+    - **Validates: Requirements 3.3, 3.5, 6.1, 6.2**
+
+  - [ ]* 46.2 Write property test for form validation completeness (Property 8)
+    - Generate form payloads with one or more required fields missing; assert the submission is rejected with inline validation errors for each missing field and the form is not submitted
+    - **Property 8: Form Validation Completeness**
+    - **Validates: Requirements 3.2**
+
+  - [ ]* 46.3 Write property test for lead score range invariant (Property 9)
+    - Generate arbitrary lead input data; run the scoring function; assert `score` is always in [1, 100]
+    - **Property 9: Lead Score Range Invariant**
+    - **Validates: Requirements 6.3**
+
+  - [ ]* 46.4 Write property test for lead status audit trail (Property 10)
+    - Generate a sequence of arbitrary lead status transitions; assert each transition produces one `lead_status_history` record with non-null `previous_status`, `new_status`, `changed_by`, and `changed_at`
+    - **Property 10: Lead Status Audit Trail**
+    - **Validates: Requirements 6.4**
+
+  - [ ]* 46.5 Write property test for lead conversion stops sequences (Property 11)
+    - Generate a lead with N active follow-up sequences; transition the lead to `Converted`; assert all sequences have `status = 'Stopped'`
+    - **Property 11: Lead Conversion Stops Sequences**
+    - **Validates: Requirements 6.6**
+
+- [ ] 47. Write quotation engine property tests (`__tests__/properties/quotation-engine.properties.test.ts`)
+  - [ ]* 47.1 Write property test for quotation pricing correctness (Property 12)
+    - Generate arbitrary quotation lines with quantity Q and pricing rule tiers; run the tier calculation; assert `unit_price_ngn` and `line_total_ngn` are correct for every applicable tier; assert `quotation.total_ngn == SUM(line_total_ngn)`
+    - **Property 12: Quotation Pricing Correctness**
+    - **Validates: Requirements 7.2**
+
+  - [ ]* 47.2 Write property test for quotation version immutability (Property 13)
+    - Generate N sequential saves of a quotation; assert N `quotation_versions` records exist; assert `pricing_snapshot` of each historical version is not modified by subsequent saves
+    - **Property 13: Quotation Version Immutability**
+    - **Validates: Requirements 7.3**
+
+  - [ ]* 47.3 Write property test for quotation approval gate (Property 14)
+    - Generate quotations where `total_ngn > approval_limit`; assert that any send attempt without `approved_by` is rejected
+    - **Property 14: Quotation Approval Gate**
+    - **Validates: Requirements 7.4**
+
+  - [ ]* 47.4 Write property test for quotation expiry state (Property 15)
+    - Generate quotations with arbitrary `validity_expires_at` values; run expiry check logic; assert all quotations with `validity_expires_at < now()` have `status = 'Expired'`
+    - **Property 15: Quotation Expiry State**
+    - **Validates: Requirements 7.6**
+
+  - [ ]* 47.5 Write property test for order creation completeness (Property 16)
+    - Generate order creation events from accepted quotations and from manual admin entry; assert all required fields are present and initial status is `Pending Payment`
+    - **Property 16: Order Creation Completeness**
+    - **Validates: Requirements 8.1**
+
+- [ ] 48. Write order fulfilment property tests (`__tests__/properties/order-fulfilment.properties.test.ts`)
+  - [ ]* 48.1 Write property test for order dispatch audit (Property 17)
+    - Generate dispatch events with arbitrary quantities; assert a `dispatch_records` row exists with `quantity_dispatched == Q`, non-null `tracking_reference`, and non-null `dispatched_at`
+    - **Property 17: Order Dispatch Audit**
+    - **Validates: Requirements 8.4**
+
+  - [ ]* 48.2 Write property test for order status filter correctness (Property 18)
+    - Generate lists of orders with arbitrary statuses; apply filter S; assert all returned orders have `status == S`
+    - **Property 18: Order Status Filter Correctness**
+    - **Validates: Requirements 8.5**
+
+- [ ] 49. Write content engine property tests (`__tests__/properties/content-engine.properties.test.ts`)
+  - [ ]* 49.1 Write property test for topic score range and scoring invariant (Property 19)
+    - Generate arbitrary topic scoring inputs; assert `score` is always in [0, 25] and equals the sum of five criterion scores each in [0, 5]
+    - **Property 19: Topic Score Range and Scoring Invariant**
+    - **Validates: Requirements 9.2**
+
+  - [ ]* 49.2 Write property test for content promotion threshold (Property 20)
+    - Generate topics with arbitrary scores and `is_duplicate` values; run the promotion logic; assert all topics with `score >= 15` and `is_duplicate = false` are promoted; assert no topic with `score < 15` is promoted
+    - **Property 20: Content Promotion Threshold**
+    - **Validates: Requirements 9.3**
+
+  - [ ]* 49.3 Write property test for quality review pipeline completeness (Property 21)
+    - Generate arbitrary article bodies; run all 8 quality checks; assert exactly 8 check results are returned
+    - **Property 21: Quality Review Pipeline Completeness**
+    - **Validates: Requirements 9.5, 9.6**
+
+  - [ ]* 49.4 Write property test for publishing cadence invariant (Property 22)
+    - Generate a set of articles scheduled via the cadence logic; assert no two articles have `scheduled_at` timestamps within fewer than `content_publish_cadence_days` days of each other
+    - **Property 22: Publishing Cadence Invariant**
+    - **Validates: Requirements 9.7**
+
+  - [ ]* 49.5 Write property test for article publish state transition (Property 23)
+    - Generate scheduled articles with arbitrary `scheduled_at` values in the past; run the publisher logic; assert all qualifying articles have `status = 'Published'` and non-null `published_at`
+    - **Property 23: Article Publish State Transition**
+    - **Validates: Requirements 9.8**
+
+- [ ] 50. Write SEO Centre property tests (`__tests__/properties/seo-centre.properties.test.ts`)
+  - [ ]* 50.1 Write property test for SEO topic gap identification (Property 24)
+    - Generate sets of GSC keywords and published articles; run the topic gap logic; assert all identified gaps have impressions above threshold and no matching published article
+    - **Property 24: SEO Topic Gap Identification**
+    - **Validates: Requirements 10.2**
+
+  - [ ]* 50.2 Write property test for SEO health score calculation (Property 25)
+    - Generate articles with arbitrary on-page SEO attributes; run the five SEO checks; assert `seo_health_score == passing_checks / 5`; assert all articles with score below threshold appear in the failing list
+    - **Property 25: SEO Health Score Calculation**
+    - **Validates: Requirements 10.3, 10.4**
+
+- [ ] 51. Write MCP layer property tests (`__tests__/properties/mcp-layer.properties.test.ts`)
+  - [ ]* 51.1 Write property test for MCP authentication enforcement (Property 26)
+    - Generate buyer tool calls without a valid JWT; assert HTTP 401; generate admin tool calls with a non-Admin-role JWT; assert HTTP 403
+    - **Property 26: MCP Authentication Enforcement**
+    - **Validates: Requirements 12.2, 12.3**
+
+  - [ ]* 51.2 Write property test for MCP input validation (Property 27)
+    - Generate MCP tool call payloads with arbitrary invalid inputs; assert all responses are structured validation errors (HTTP 422) containing the failing field names
+    - **Property 27: MCP Input Validation**
+    - **Validates: Requirements 12.4**
+
+  - [ ]* 51.3 Write property test for MCP audit log completeness (Property 28)
+    - Generate MCP tool invocations covering success, error, and rate-limited outcomes; assert each invocation produces a `mcp_tool_logs` row with non-null `invoked_at`, `tool_name`, `identity`, `input_hash`, and `outcome`
+    - **Property 28: MCP Audit Log Completeness**
+    - **Validates: Requirements 12.5**
+
+  - [ ]* 51.4 Write property test for MCP rate limit enforcement (Property 29)
+    - Simulate more than 60 requests per 60 seconds from the same IP to the public endpoint; assert that request 61+ receives HTTP 429
+    - **Property 29: MCP Rate Limit Enforcement**
+    - **Validates: Requirements 12.6**
+
+- [ ] 52. Write access control property tests (`__tests__/properties/access-control.properties.test.ts`)
+  - [ ]* 52.1 Write property test for access control enforcement (Property 30)
+    - Generate unauthenticated requests to arbitrary `/admin` paths; assert each returns a redirect to `/admin/login?returnTo={originalPath}`; generate authenticated requests where the user's role lacks the required permission; assert HTTP 403 and an audit log entry
+    - **Property 30: Access Control Enforcement**
+    - **Validates: Requirements 14.3, 14.4**
+
+  - [ ]* 52.2 Write property test for audit log completeness (Property 31)
+    - Generate Create, Update, and Delete operations on `devices`, `leads`, `quotations`, `orders`, and `settings`; assert each produces an `audit_logs` record with all required fields non-null and correct before/after values
+    - **Property 31: Audit Log Completeness**
+    - **Validates: Requirements 14.5, 15.2**
+
+  - [ ]* 52.3 Write property test for credentials not exposed in API responses (Property 32)
+    - Generate GET requests to settings endpoints; assert that no response payload contains the raw value of any secret field (payment webhook secret, GSC API key)
+    - **Property 32: Credentials Not Exposed in API Responses**
+    - **Validates: Requirements 15.5**
+
+- [ ] 53. Write automation property tests (`__tests__/properties/automation.properties.test.ts`)
+  - [ ]* 53.1 Write property test for workflow history retention cap (Property 33)
+    - Generate more than 500 workflow run records for a single workflow; run the cleanup logic; assert exactly 500 records remain and they are the most recent
+    - **Property 33: Workflow History Retention Cap**
+    - **Validates: Requirements 13.6**
+
+  - [ ]* 53.2 Write property test for workflow health score calculation (Property 34)
+    - Generate sets of `workflow_runs` with arbitrary completed/failed counts; compute the health score; assert it equals `(completed_count / total_count) * 100`
+    - **Property 34: Workflow Health Score Calculation**
+    - **Validates: Requirements 13.7**
+
+- [ ] 54. Write analytics property tests (`__tests__/properties/analytics.properties.test.ts`)
+  - [ ]* 54.1 Write property test for analytics daily count consistency (Property 35)
+    - Generate a set of enquiry records spread across arbitrary dates; compute the time-series daily counts; assert their sum equals the total enquiry count in the table for the same period
+    - **Property 35: Analytics Daily Count Consistency**
+    - **Validates: Requirements 16.3**
+
+  - [ ]* 54.2 Write property test for analytics staleness indicator (Property 36)
+    - Generate analytics datasets with `last_refreshed_at` values both older and newer than 24 hours ago; assert the staleness indicator is rendered if and only if `last_refreshed_at < now() - 24h`
+    - **Property 36: Analytics Staleness Indicator**
+    - **Validates: Requirements 16.5**
+
+- [ ] 55. Write unit tests for core business logic
+  - [ ]* 55.1 Write unit tests for Route Handler request/response serialisation
+    - Cover at least: `POST /api/enquiries` (valid + invalid), `POST /api/quotations`, `PATCH /api/orders/[id]`, `POST /api/webhooks/payment` (valid + invalid signature)
+
+  - [ ]* 55.2 Write unit tests for form Zod validation schemas
+    - Cover all required fields for the quote form, contact form, and batch intake form; test each field's constraints individually
+
+  - [ ]* 55.3 Write unit tests for GTM data layer event construction
+    - Verify `generate_lead`, `view_item`, `begin_checkout`, and `page_view` event payloads match the expected shape
+
+  - [ ]* 55.4 Write unit tests for admin auth middleware
+    - Cover all four roles against all permission strings; assert `checkPermission` returns correct boolean values
+
+  - [ ]* 55.5 Write unit tests for the settings masked-value response format
+    - Assert that GET `/api/settings` returns `••••••••` for `payment_webhook_secret` and `gsc_api_key`
+
+- [ ] 56. Write integration and smoke tests
+  - [ ]* 56.1 Write integration test for end-to-end enquiry submission and email confirmation
+    - Submit a valid enquiry via `POST /api/enquiries`; assert enquiry record created, lead created or matched, confirmation email enqueued
+    - _Requirements: 3.3, 3.4, 3.5_
+
+  - [ ]* 56.2 Write integration test for payment webhook → order status update
+    - POST a valid webhook payload with correct HMAC; assert order transitions to `Paid` and payment record is created
+    - _Requirements: 8.7_
+
+  - [ ]* 56.3 Write smoke tests for admin auth flow, GTM consent, and GSC verification
+    - Verify admin login redirects correctly; verify GTM script appears in HTML only after consent cookie is set; verify GSC meta tag is present in `<head>`
+    - _Requirements: 11.1, 11.6, 14.3_
+
+- [ ] 57. Final checkpoint — All tests pass
+  - Run `vitest --run --coverage`; ensure all non-optional sub-tasks have passing tests; review coverage report. Ask the user if any questions arise before closing out the implementation.
+
+---
+
+## Notes
+
+- Tasks marked with `*` are optional and can be skipped for a faster MVP delivery
+- Each task references specific requirements from `requirements.md` for traceability
+- Property tests use `fast-check` with a minimum of 100 iterations per property; each test file includes the tag comment `// Feature: samsung-wholesale-platform, Property N: [property_text]`
+- Phases must be executed in order: Supabase foundation must be in place before any API route can be wired up
+- The existing `AdminWorkspace`, `PublicSite`, `QuoteForm`, `BulkEnquiry`, `BlogPage`, `StockPage`, and all catalogue components are preserved and extended — never replaced wholesale
+- All monetary values are stored and displayed in Nigerian Naira (NGN)
+- The service-role Supabase key is used exclusively in Next.js Route Handlers and Edge Functions — never in client components or public environment variables
