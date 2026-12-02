@@ -1,27 +1,21 @@
 import { redirect } from 'next/navigation'
 import Image from 'next/image'
-import { createServerClient } from '@/lib/supabase/server'
+import { createAnonServerClient } from '@/lib/supabase/server'
 import LoginForm from './LoginForm'
 
 interface Props {
-  searchParams: Promise<{ returnTo?: string }>
+  searchParams: Promise<{ returnTo?: string; error?: string }>
 }
 
-/**
- * Admin login page — Server Component.
- *
- * Lives in the (admin-auth) top-level route group so it has NO parent
- * layout that could redirect unauthenticated users. The URL is still
- * /admin/login.
- *
- * <Toaster> is mounted in app/layout.tsx — no need to repeat it here.
- *
- * Requirements: 14.1, 14.3
- */
-export default async function AdminLoginPage({ searchParams }: Props) {
-  const { returnTo } = await searchParams
+const errorMessages: Record<string, string> = {
+  no_access:       'Your account does not have admin access.',
+  session_expired: 'Your session has expired. Please sign in again.',
+}
 
-  const supabase = await createServerClient()
+export default async function AdminLoginPage({ searchParams }: Props) {
+  const { returnTo, error } = await searchParams
+
+  const supabase = await createAnonServerClient()
   const {
     data: { user },
   } = await supabase.auth.getUser()
@@ -38,6 +32,8 @@ export default async function AdminLoginPage({ searchParams }: Props) {
       redirect(returnTo && returnTo.startsWith('/') ? returnTo : '/admin')
     }
   }
+
+  const errorMessage = error ? (errorMessages[error] ?? 'Something went wrong. Please try again.') : undefined
 
   return (
     <div className="admin-login-shell">
@@ -58,7 +54,7 @@ export default async function AdminLoginPage({ searchParams }: Props) {
           <p>Admin access only. Use your Boadel workspace credentials.</p>
         </div>
 
-        <LoginForm returnTo={returnTo} />
+        <LoginForm returnTo={returnTo} initialError={errorMessage} />
       </div>
     </div>
   )

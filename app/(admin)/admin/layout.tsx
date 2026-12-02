@@ -1,7 +1,7 @@
 import { redirect } from 'next/navigation'
 import { headers } from 'next/headers'
 import type { ReactNode } from 'react'
-import { createServerClient } from '@/lib/supabase/server'
+import { createServerClient, createAnonServerClient } from '@/lib/supabase/server'
 import { RealtimeProvider } from '@/lib/realtime-provider'
 import { Toaster } from '@/components/ui/sonner'
 import AdminWorkspace from '@/components/admin-workspace'
@@ -10,28 +10,25 @@ interface Props {
   children: ReactNode
 }
 
-/**
- * Admin layout — Server Component auth gate.
- *
- * Lives in the (admin) top-level route group. The /admin/login page lives
- * in the sibling (admin-auth) group and has no layout, so it is NEVER
- * processed by this file.
- *
- * Requirements: 14.3
- */
 export default async function AdminLayout({ children }: Props) {
-  const supabase = await createServerClient()
+  // Use the anon client to read the session from the cookie.
+  // The service role key does not validate user sessions.
+  const anonClient = await createAnonServerClient()
 
   const {
     data: { user },
     error: authError,
-  } = await supabase.auth.getUser()
+  } = await anonClient.auth.getUser()
 
   if (authError || !user) {
-    redirect('/admin/login')
+    redirect('/admin/login?error=session_expired')
   }
 
-  const { data: adminUser } = await supabase
+  // Use the service role client to query admin_users — bypasses RLS so the
+  // check is authoritative regardless of the user's role.
+  const serviceClient = await createServerClient()
+
+  const { data: adminUser } = await serviceClient
     .from('admin_users')
     .select('id, role, full_name')
     .eq('auth_id', user!.id)
@@ -39,8 +36,8 @@ export default async function AdminLayout({ children }: Props) {
     .single()
 
   if (!adminUser) {
-    await supabase.auth.signOut()
-    redirect('/admin/login')
+    await anonClient.auth.signOut()
+    redirect('/admin/login?error=no_access')
   }
 
   const headersList = await headers()

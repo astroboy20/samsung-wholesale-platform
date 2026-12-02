@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, useTransition } from 'react'
+import { useEffect, useState, useTransition } from 'react'
 import { useRouter } from 'next/navigation'
 import { Loader2 } from 'lucide-react'
 import { toast } from 'sonner'
@@ -8,16 +8,29 @@ import { getSupabaseBrowserClient } from '@/lib/supabase/browser'
 
 interface Props {
   returnTo?: string
+  initialError?: string
 }
 
-export default function LoginForm({ returnTo }: Props) {
+export default function LoginForm({ returnTo, initialError }: Props) {
   const router = useRouter()
   const [isPending, startTransition] = useTransition()
+  const [loading, setLoading] = useState(false)
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
 
+  // Fire server-side error (e.g. no_access, session_expired) as a toast
+  // on first render so the user knows why they were redirected back.
+  useEffect(() => {
+    if (initialError) {
+      toast.error(initialError)
+    }
+  }, [initialError])
+
+  const isBusy = loading || isPending
+
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault()
+    setLoading(true)
 
     const supabase = getSupabaseBrowserClient()
 
@@ -27,14 +40,17 @@ export default function LoginForm({ returnTo }: Props) {
     })
 
     if (authError || !data.user) {
+      setLoading(false)
       toast.error(authError?.message ?? 'Sign-in failed. Check your credentials.')
       return
     }
 
     // Don't query admin_users here with the browser/anon client —
-    // RLS blocks that read until the JWT is propagated, causing a false
-    // "no admin access" error. The server-side layout does the authoritative
-    // admin_users check with the service role key after navigation.
+    // RLS blocks that read until the JWT is propagated to the server.
+    // The layout does the authoritative check and redirects back with
+    // ?error=no_access if the user has no admin row.
+    toast.success('Signed in — loading workspace…')
+
     startTransition(() => {
       router.push(returnTo && returnTo.startsWith('/') ? returnTo : '/admin')
       router.refresh()
@@ -52,7 +68,7 @@ export default function LoginForm({ returnTo }: Props) {
           required
           value={email}
           onChange={(e) => setEmail(e.target.value)}
-          disabled={isPending}
+          disabled={isBusy}
           placeholder="you@boadel.com"
         />
       </div>
@@ -66,7 +82,7 @@ export default function LoginForm({ returnTo }: Props) {
           required
           value={password}
           onChange={(e) => setPassword(e.target.value)}
-          disabled={isPending}
+          disabled={isBusy}
           placeholder="••••••••••••"
         />
       </div>
@@ -74,9 +90,9 @@ export default function LoginForm({ returnTo }: Props) {
       <button
         type="submit"
         className="admin-button primary full-width"
-        disabled={isPending || !email || !password}
+        disabled={isBusy || !email || !password}
       >
-        {isPending ? (
+        {isBusy ? (
           <>
             <Loader2 size={14} className="animate-spin" />
             Signing in…
