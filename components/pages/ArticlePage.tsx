@@ -1,82 +1,112 @@
+'use client'
+
 import Link from 'next/link'
 import { ArrowLeft, ArrowRight } from 'lucide-react'
 import { motion } from 'framer-motion'
 import { PageTransition, FadeUp, StaggerList, StaggerItem } from '@/components/motion'
 import { Photo } from '@/components/ui/Photo'
 import { SectionHeading } from '@/components/site/SectionHeading'
-import { articles } from '@/lib/articles'
+import type { Article } from '@/lib/supabase/types'
 
-function ArticleCard({ article }: { article: typeof articles[number] }) {
+function formatDate(iso: string | null): string {
+  if (!iso) return ''
+  return new Date(iso).toLocaleDateString('en-GB', {
+    day: '2-digit',
+    month: 'short',
+    year: 'numeric',
+  })
+}
+
+function ArticleCard({ article }: { article: Article }) {
+  const readLabel = article.estimated_read_time_min
+    ? `${article.estimated_read_time_min} min read`
+    : ''
+
   return (
     <motion.div whileHover={{ y: -3 }} transition={{ duration: 0.18 }}>
       <Link href={`/blog/${article.slug}`} className="article-card">
-        <div className="article-image">
-          <Photo src={article.image} alt={article.alt} sizes="(max-width: 760px) 90vw, 30vw" />
-        </div>
+        {article.featured_image_url && (
+          <div className="article-image">
+            <Photo
+              src={article.featured_image_url}
+              alt={article.title}
+              sizes="(max-width: 760px) 90vw, 30vw"
+            />
+          </div>
+        )}
         <span>{article.category}</span>
         <h3>{article.title}</h3>
-        <small>{article.date} · {article.read}</small>
+        <small>
+          {formatDate(article.published_at)}
+          {readLabel ? ` · ${readLabel}` : ''}
+        </small>
       </Link>
     </motion.div>
   )
 }
 
-export function ArticlePage({ slug }: { slug: string }) {
-  const article   = articles.find(a => a.slug === slug) ?? articles[0]
-  const related   = articles.filter(a => a.slug !== article.slug && a.category === article.category).slice(0, 2)
-  const suggested = related.length ? related : articles.filter(a => a.slug !== article.slug).slice(0, 2)
+export function ArticlePage({
+  article,
+  related,
+}: {
+  article: Article
+  related: Article[]
+}) {
+  const readLabel = article.estimated_read_time_min
+    ? `${article.estimated_read_time_min} min read`
+    : ''
 
   return (
     <PageTransition>
       <main className="inner-page wrap article-page">
         <FadeUp className="article-body">
-          <Link className="back-link" href="/blog"><ArrowLeft size={14} /> Insights</Link>
-          <span className="article-meta">{article.category} · {article.date}</span>
+          <Link className="back-link" href="/blog">
+            <ArrowLeft size={14} /> Insights
+          </Link>
+          <span className="article-meta">
+            {article.category} · {formatDate(article.published_at)}
+            {readLabel ? ` · ${readLabel}` : ''}
+          </span>
           <h1>{article.title}</h1>
           <p className="article-deck">{article.excerpt}</p>
-          <div className="article-cover">
-            <Photo src={article.image} alt={article.alt} priority sizes="(max-width: 760px) 100vw, 72vw" />
-          </div>
+
+          {article.featured_image_url && (
+            <div className="article-cover">
+              <Photo
+                src={article.featured_image_url}
+                alt={article.title}
+                priority
+                sizes="(max-width: 760px) 100vw, 72vw"
+              />
+            </div>
+          )}
 
           <div className="article-reading-layout">
-            <nav className="article-toc" aria-label="On this page">
-              <strong>Contents</strong>
-              {article.sections.map((section, i) => (
-                <a key={section.heading} href={`#section-${i + 1}`}>{section.heading}</a>
-              ))}
-            </nav>
-
-            <div className="article-content">
-              {article.sections.map((section, i) => (
-                <section key={section.heading} id={`section-${i + 1}`}>
-                  <h2>{section.heading}</h2>
-                  <p>{section.body}</p>
-                </section>
-              ))}
-              <h2>Buyer questions</h2>
-              <h3>What should be confirmed before an order?</h3>
-              <p>Confirm models, storage, available quantities, condition definitions, pricing and delivery in the quotation for your batch.</p>
-              <h3>Does a stock listing guarantee availability?</h3>
-              <p>No. Catalogue availability can change and is reconfirmed before any order is agreed.</p>
-              <Link className="text-link" href="/wholesale-stock">Explore available stock <ArrowRight size={14} /></Link>
-            </div>
+            <div
+              className="article-content prose"
+              dangerouslySetInnerHTML={{ __html: article.body_md }}
+            />
           </div>
         </FadeUp>
 
-        <FadeUp className="related-articles">
-          <SectionHeading title="Keep reading" href="/blog" action="All insights" />
-          <StaggerList className="article-grid">
-            {suggested.map(item => (
-              <StaggerItem key={item.slug}>
-                <ArticleCard article={item} />
-              </StaggerItem>
-            ))}
-          </StaggerList>
-        </FadeUp>
+        {related.length > 0 && (
+          <FadeUp className="related-articles">
+            <SectionHeading title="Keep reading" href="/blog" action="All insights" />
+            <StaggerList className="article-grid">
+              {related.map(item => (
+                <StaggerItem key={item.slug}>
+                  <ArticleCard article={item} />
+                </StaggerItem>
+              ))}
+            </StaggerList>
+          </FadeUp>
+        )}
 
         <FadeUp className="article-cta">
           <h2>Have a batch in mind?</h2>
-          <Link className="button" href="/request-quote">Request a quotation <ArrowRight size={14} /></Link>
+          <Link className="button" href="/request-quote">
+            Request a quotation <ArrowRight size={14} />
+          </Link>
         </FadeUp>
       </main>
     </PageTransition>

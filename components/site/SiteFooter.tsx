@@ -33,7 +33,8 @@ export function SiteFooter() {
           <div>
             <strong>Resources</strong>
             <Link href="/blog">Insights</Link>
-            <Link href="/admin">Admin</Link>
+            <Link href="/privacy-policy">Privacy policy</Link>
+            <Link href="/terms-of-service">Terms</Link>
           </div>
         </nav>
       </div>

@@ -8,7 +8,8 @@ import { ContactPage } from '@/components/pages/ContactPage'
 import { QuotePage }  from '@/components/pages/QuotePage'
 import { StockPage }  from '@/components/pages/StockPage'
 import { BlogPage }   from '@/components/pages/BlogPage'
-import { ArticlePage } from '@/components/pages/ArticlePage'
+import type { Device, Article } from '@/lib/supabase/types'
+
 
 const seriesMap: Record<string, string> = {
   S: 'S Series', A: 'A Series', Z: 'Z Series', FE: 'FE Series',
@@ -20,24 +21,31 @@ export default function PublicSite({
   initialQuantities = [],
   articleSlug      = '',
   initialSeries    = '',
+  devices          = [],
+  articles         = [],
+  aboutContent,
 }: {
   page: string
   initialModels?:     string[]
   initialQuantities?: number[]
   articleSlug?:       string
   initialSeries?:     string
+  devices?:           Device[]
+  articles?:          Article[]
+  /** Optional admin-managed HTML override for the About page body. */
+  aboutContent?:      string
 }) {
   const seriesFilter = seriesMap[initialSeries] ?? initialSeries
 
   const content = () => {
     switch (page) {
-      case 'home':           return <HomePage />
-      case 'about':          return <AboutPage />
+      case 'home':           return <HomePage devices={devices} />
+      case 'about':          return <AboutPage contentOverride={aboutContent} />
       case 'contact':        return <ContactPage />
       case 'request-quote':  return <QuotePage initialModels={initialModels} initialQuantities={initialQuantities} />
-      case 'wholesale-stock':return <StockPage initialSeries={seriesFilter || 'All series'} />
-      case 'blog':           return <BlogPage />
-      default:               return <ArticlePage slug={articleSlug} />
+      case 'wholesale-stock':return <StockPage devices={devices} initialSeries={seriesFilter || 'All series'} />
+      case 'blog':           return <BlogPage articles={articles} />
+      default:               return null
     }
   }
 

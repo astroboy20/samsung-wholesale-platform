@@ -4,7 +4,27 @@ import { PageTransition, FadeUp } from '@/components/motion'
 import { Photo } from '@/components/ui/Photo'
 import { media } from '@/lib/media'
 
-export function AboutPage() {
+/**
+ * About page component.
+ *
+ * When `contentOverride` is provided (HTML from the `settings` table),
+ * it replaces the static built-in copy so admins can customise the page
+ * without a code deploy.
+ */
+export function AboutPage({ contentOverride }: { contentOverride?: string }) {
+  if (contentOverride) {
+    return (
+      <PageTransition>
+        <main className="inner-page wrap about-page">
+          <div
+            className="rich-text-content"
+            dangerouslySetInnerHTML={{ __html: contentOverride }}
+          />
+        </main>
+      </PageTransition>
+    )
+  }
+
   return (
     <PageTransition>
       <main className="inner-page wrap about-page">

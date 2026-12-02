@@ -14,7 +14,7 @@ The implementation language is **TypeScript** throughout — matching the existi
 
 ### Phase 1 — Foundation: Supabase, Schema, Auth, RLS
 
-- [ ] 1. Install and configure Supabase client packages
+- [x] 1. Install and configure Supabase client packages
   - Add `@supabase/supabase-js` and `@supabase/ssr` to `package.json`
   - Create `lib/supabase/server.ts` exporting a `createServerClient()` factory using `NEXT_PUBLIC_SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY`
   - Create `lib/supabase/browser.ts` exporting a singleton browser client using the anon key
@@ -22,14 +22,14 @@ The implementation language is **TypeScript** throughout — matching the existi
   - Add all required environment variables to `.env.local.example` with descriptive comments; never commit real values
   - _Requirements: 14.1, 15.5_
 
-- [ ] 2. Write the complete database migration
-  - [ ] 2.1 Create `supabase/migrations/001_initial_schema.sql`
+- [x] 2. Write the complete database migration
+  - [x] 2.1 Create `supabase/migrations/001_initial_schema.sql`
     - Define all 24 tables in dependency order: `admin_users`, `batches`, `devices`, `stock_movements`, `leads`, `lead_status_history`, `follow_up_sequences`, `enquiries`, `pricing_rules`, `quotations`, `quotation_versions`, `quotation_lines`, `orders`, `order_lines`, `payments`, `dispatch_records`, `topics`, `articles`, `content_review_results`, `workflows`, `workflow_runs`, `audit_logs`, `settings`, `contact_submissions`, `mcp_tool_logs`
     - Apply all `check` constraints, `unique` indexes, and default values exactly as specified in the design
     - Insert default `settings` rows: `low_stock_threshold=10`, `quotation_approval_limit_ngn=5000000`, `quotation_validity_days=14`, `email_sender_name`, `email_sender_address`, `content_publish_cadence_days=2`, `gtm_container_id`, `gsc_site_url`, `payment_webhook_secret`
     - _Requirements: 1.1, 7.2, 15.1_
 
-  - [ ] 2.2 Create `supabase/migrations/002_rls_policies.sql`
+  - [x] 2.2 Create `supabase/migrations/002_rls_policies.sql`
     - Enable RLS on all tables
     - Create the `auth.admin_role()` helper function
     - Apply public read policies for `devices` (`status != 'Archived'`) and `articles` (`status = 'Published'`)
@@ -37,29 +37,29 @@ The implementation language is **TypeScript** throughout — matching the existi
     - Apply buyer-scoped policies for `enquiries`, `quotations`, and `contact_submissions`
     - _Requirements: 14.2, 14.4_
 
-  - [ ] 2.3 Create `supabase/migrations/003_storage_buckets.sql`
+  - [x] 2.3 Create `supabase/migrations/003_storage_buckets.sql`
     - Create six storage buckets: `device-images`, `device-videos`, `quotation-pdfs`, `import-files`, `editorial-images`, `site-assets`
     - Apply public read policy to `device-images`, `device-videos`, `editorial-images`, `site-assets`
     - Apply admin-only read policy to `quotation-pdfs` and `import-files`
     - _Requirements: 1.8_
 
-  - [ ] 2.4 Create `supabase/migrations/004_triggers.sql`
+  - [x] 2.4 Create `supabase/migrations/004_triggers.sql`
     - Write a `trim_workflow_runs` trigger that keeps only the most recent 500 `workflow_runs` rows per workflow after each INSERT
     - Write an `update_updated_at` trigger function and attach it to all tables with an `updated_at` column
     - _Requirements: 13.6_
 
-- [ ] 3. Set up Admin authentication with Supabase Auth
-  - [ ] 3.1 Create `app/admin/login/page.tsx` — a Server Component that renders an email/password sign-in form
+- [x] 3. Set up Admin authentication with Supabase Auth
+  - [x] 3.1 Create `app/admin/login/page.tsx` — a Server Component that renders an email/password sign-in form
     - Use Supabase Auth `signInWithPassword`; on success, redirect to `/admin` or the `returnTo` query parameter
     - _Requirements: 14.1, 14.3_
 
-  - [ ] 3.2 Create `app/admin/layout.tsx` — the auth-gating Server Component
+  - [x] 3.2 Create `app/admin/layout.tsx` — the auth-gating Server Component
     - Call `createServerClient().auth.getUser()` and verify an `admin_users` row exists for the returned `auth_id`
     - If unauthenticated, redirect to `/admin/login?returnTo={originalPath}`
     - Render the `AdminWorkspace` shell and a `RealtimeProvider` context for authenticated users
     - _Requirements: 14.3_
 
-  - [ ] 3.3 Create `lib/admin-auth.ts`
+  - [x] 3.3 Create `lib/admin-auth.ts`
     - Export a `ROLE_PERMISSIONS` map covering all four roles and all permission strings defined in the design
     - Export a `checkPermission(role, permission)` function that returns `boolean`
     - Export a `requirePermission(permission)` middleware factory for use in Route Handlers — returns HTTP 403 and writes to `audit_logs` on denial
@@ -72,108 +72,108 @@ The implementation language is **TypeScript** throughout — matching the existi
 
 ### Phase 2 — Public B2B Website
 
-- [ ] 5. Connect the stock catalogue to Supabase
-  - [ ] 5.1 Create `app/wholesale-stock/page.tsx` as a Server Component
+- [x] 5. Connect the stock catalogue to Supabase
+  - [x] 5.1 Create `app/wholesale-stock/page.tsx` as a Server Component
     - Replace the static `phones.ts` import with a `createServerClient()` query: `SELECT * FROM devices WHERE status != 'Archived' ORDER BY series`
     - Pass the fetched devices to `StockPage` as a prop; update `StockPage` to accept a `devices` prop instead of reading from `phones.ts`
     - Use `cache: 'no-store'` to serve live inventory data
     - _Requirements: 2.1, 2.6_
 
-  - [ ] 5.2 Update `components/pages/StockPage.tsx` and `components/catalogue/ProductList.tsx`
+  - [x] 5.2 Update `components/pages/StockPage.tsx` and `components/catalogue/ProductList.tsx`
     - Remove the `phones.ts` import; accept `devices: Device[]` from Supabase as props
     - Pass `grade` and `quantity_available` from each device row down to `ProductCard`; mark SKUs with `quantity_available === 0` as Out of Stock visually
     - Update `BulkEnquiry` to use the same live device data
     - _Requirements: 2.1, 2.4, 2.5_
 
-  - [ ] 5.3 Create `app/api/inventory/route.ts` — GET handler
+  - [x] 5.3 Create `app/api/inventory/route.ts` — GET handler
     - Accept optional query params `series`, `model`, `grade`, `status`; validate with Zod
     - Query `devices` with matching filters; return JSON array
     - Enforce response within 400 ms by adding a Supabase index on `(series, status)`
     - _Requirements: 2.2, 2.3_
 
-- [ ] 6. Implement the Enquiry / Quote Request submission flow
-  - [ ] 6.1 Create `app/api/enquiries/route.ts` — POST handler
+- [x] 6. Implement the Enquiry / Quote Request submission flow
+  - [x] 6.1 Create `app/api/enquiries/route.ts` — POST handler
     - Validate the request body with a Zod schema covering all required fields (full name, business name, email, phone, country, delivery_destination, device_lines, notes)
     - Generate a unique `reference` (format `ENQ-{YYYYMMDD}-{random4hex}`)
     - INSERT the `enquiries` row; create or match a `leads` row (deduplication by `lower(email)`)
     - Enqueue a confirmation email job to pgmq; return the new enquiry reference as JSON
     - _Requirements: 3.3, 3.5, 6.1, 6.2_
 
-  - [ ] 6.2 Update `components/catalogue/QuoteForm.tsx`
+  - [x] 6.2 Update `components/catalogue/QuoteForm.tsx`
     - Replace the `setSent(true)` mock with a real `fetch('/api/enquiries', { method: 'POST', body })` call
     - Display inline field-level validation errors from the API response before submission
     - Push a `generate_lead` event to `window.dataLayer` on successful submission
     - _Requirements: 3.1, 3.2, 3.3, 11.2_
 
-  - [ ] 6.3 Update `components/catalogue/BulkEnquiry.tsx`
+  - [x] 6.3 Update `components/catalogue/BulkEnquiry.tsx`
     - Change the `href` link to also work for the quote form flow after Supabase integration
     - Ensure pre-population of device lines from URL params is preserved
     - _Requirements: 2.5_
 
-- [ ] 7. Connect the blog to Supabase
-  - [ ] 7.1 Create `app/blog/page.tsx` as a Server Component
+- [x] 7. Connect the blog to Supabase
+  - [x] 7.1 Create `app/blog/page.tsx` as a Server Component
     - Replace the static `articles.ts` import with a `createServerClient()` query: `SELECT id, slug, title, category, excerpt, published_at, estimated_read_time_min, featured_image_url FROM articles WHERE status = 'Published' ORDER BY published_at DESC`
     - Pass results to `BlogPage`; use `revalidate: 600` (10-minute ISR) to stay fresh
     - _Requirements: 4.1, 9.8_
 
-  - [ ] 7.2 Update `components/pages/BlogPage.tsx`
+  - [x] 7.2 Update `components/pages/BlogPage.tsx`
     - Remove the `articles.ts` import; accept `articles: Article[]` as a prop
     - Preserve all existing filter, search, and pagination logic — replace only the data source
     - _Requirements: 4.1, 4.2, 4.3, 4.6_
 
-  - [ ] 7.3 Create `app/blog/[slug]/page.tsx` as a Server Component
+  - [x] 7.3 Create `app/blog/[slug]/page.tsx` as a Server Component
     - Fetch the article by slug: `SELECT * FROM articles WHERE slug = $slug AND status = 'Published'`
     - Return 404 if not found
     - Pass data to `ArticlePage`; include JSON-LD Article structured data in the page `<head>`
     - _Requirements: 4.5_
 
-  - [ ] 7.4 Create `app/sitemap.xml/route.ts`
+  - [x] 7.4 Create `app/sitemap.xml/route.ts`
     - Query all published articles and all static public pages; generate a valid XML sitemap
     - Set `Cache-Control: s-maxage=600` so the sitemap is refreshed within 10 minutes of a new publication
     - _Requirements: 4.4, 10.5_
 
-- [ ] 8. Build supporting public pages
-  - [ ] 8.1 Create `app/about/page.tsx`, `app/privacy-policy/page.tsx`, and `app/terms-of-service/page.tsx`
+- [x] 8. Build supporting public pages
+  - [x] 8.1 Create `app/about/page.tsx`, `app/privacy-policy/page.tsx`, and `app/terms-of-service/page.tsx`
     - Fetch page content from the `settings` table (or a dedicated `pages` table if preferred) using a Server Component
     - Render rich text content; return 404 if content is not configured
     - _Requirements: 5.1, 5.4_
 
-  - [ ] 8.2 Update `components/pages/ContactPage.tsx` and wire `app/contact/page.tsx`
+  - [x] 8.2 Update `components/pages/ContactPage.tsx` and wire `app/contact/page.tsx`
     - Create `app/api/contact/route.ts` — POST handler: validate fields, INSERT into `contact_submissions`, enqueue confirmation email
     - Replace the existing mock submit with a real `fetch('/api/contact', { method: 'POST', body })` call
     - _Requirements: 5.2, 5.3_
 
-- [ ] 9. Implement cookie consent and GTM
-  - [ ] 9.1 Create `components/site/CookieBanner.tsx`
+- [x] 9. Implement cookie consent and GTM
+  - [x] 9.1 Create `components/site/CookieBanner.tsx`
     - Client Component: on first visit with no `boadel_consent` cookie, render a banner with "Accept" and "Decline" buttons
     - On "Accept", set `boadel_consent=granted` (1-year expiry) and push `consent_update` to `window.dataLayer`
     - On "Decline", set `boadel_consent=denied` and block analytics scripts
     - _Requirements: 5.5, 11.1_
 
-  - [ ] 9.2 Create `components/site/GtmScript.tsx`
+  - [x] 9.2 Create `components/site/GtmScript.tsx`
     - Server Component: read `boadel_consent` cookie; render the GTM container `<script>` tag only when consent is granted
     - Load the GTM container ID from `NEXT_PUBLIC_GTM_CONTAINER_ID`
     - _Requirements: 11.1_
 
-  - [ ] 9.3 Update `app/layout.tsx`
+  - [x] 9.3 Update `app/layout.tsx`
     - Import and render `CookieBanner` and `GtmScript`
     - Add `verification.google: process.env.GSC_VERIFICATION_TOKEN` to the `metadata` export
     - _Requirements: 11.1, 11.6_
 
-  - [ ] 9.4 Add GTM data layer events to public site Client Components
+  - [x] 9.4 Add GTM data layer events to public site Client Components
     - Push `view_item` from `ProductCard` when it enters the viewport (Intersection Observer)
     - Push `begin_checkout` from `BulkEnquiry` when the user clicks "Continue to quote"
     - Push `page_view` from a `usePathname` effect in a `components/site/PageViewTracker.tsx` Client Component mounted in the root layout
     - _Requirements: 11.3, 11.4, 11.5_
 
-- [ ] 10. Checkpoint — Verify public site with live data
+- [x] 10. Checkpoint — Verify public site with live data
   - Confirm catalogue renders devices from Supabase, enquiry form submits to the API, blog renders from Supabase, sitemap returns valid XML, and GTM script loads after consent. Ask the user if any questions arise.
 
 ---
 
 ### Phase 3 — Admin Dashboard Core
 
-- [ ] 11. Set up Admin app structure and shared data infrastructure
+- [x] 11. Set up Admin app structure and shared data infrastructure
   - Create the full `app/admin/` route tree as defined in the design: `inventory`, `stock-intake`, `buyers`, `enquiries`, `quotations/[id]`, `orders`, `payments`, `fulfilment`, `content/calendar`, `seo`, `analytics`, `automation`, `mcp`, `settings`
   - Each route exports a minimal Server Component that passes data to the corresponding Client Component; stub out unimplemented sections with `<SectionPlaceholder />`
   - Create `lib/admin-data.ts` with typed fetch helpers for each domain (wraps `fetch('/api/...')` with error handling)

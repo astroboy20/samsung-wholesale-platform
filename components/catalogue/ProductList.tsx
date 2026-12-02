@@ -5,9 +5,15 @@ import { StaggerList, StaggerItem } from '@/components/motion'
 import { ProductCard } from './ProductCard'
 import { CatalogueToolbar } from './CatalogueToolbar'
 import { BulkEnquiry } from './BulkEnquiry'
-import { phones } from '@/lib/phones'
+import type { Device } from '@/lib/supabase/types'
 
-export function ProductList({ compact = false, initialSeries = 'All series' }: { compact?: boolean; initialSeries?: string }) {
+interface ProductListProps {
+  devices?: Device[]
+  compact?: boolean
+  initialSeries?: string
+}
+
+export function ProductList({ devices = [], compact = false, initialSeries = 'All series' }: ProductListProps) {
   const [query, setQuery]       = useState('')
   const [series, setSeries]     = useState(initialSeries)
   const [storage, setStorage]   = useState('Any storage')
@@ -15,16 +21,16 @@ export function ProductList({ compact = false, initialSeries = 'All series' }: {
   const [selected, setSelected] = useState<Record<string, number>>({})
 
   const filtered = useMemo(() => {
-    const result = phones.filter(p =>
-      `${p.model} ${p.series}`.toLowerCase().includes(query.toLowerCase()) &&
-      (series === 'All series' || p.series === series) &&
-      (storage === 'Any storage' || p.storage === storage)
+    const result = devices.filter(d =>
+      `${d.model} ${d.series}`.toLowerCase().includes(query.toLowerCase()) &&
+      (series === 'All series' || d.series === series) &&
+      (storage === 'Any storage' || d.storage_capacity === storage)
     )
     if (sort === 'Name A–Z')           return [...result].sort((a, b) => a.model.localeCompare(b.model))
-    if (sort === 'Price: low to high') return [...result].sort((a, b) => a.price - b.price)
-    if (sort === 'Price: high to low') return [...result].sort((a, b) => b.price - a.price)
+    if (sort === 'Price: low to high') return [...result].sort((a, b) => a.price_ngn - b.price_ngn)
+    if (sort === 'Price: high to low') return [...result].sort((a, b) => b.price_ngn - a.price_ngn)
     return result
-  }, [query, series, storage, sort])
+  }, [devices, query, series, storage, sort])
 
   const setQty = (key: string, qty: number) =>
     setSelected(c => ({ ...c, [key]: qty }))
@@ -41,9 +47,9 @@ export function ProductList({ compact = false, initialSeries = 'All series' }: {
       )}
 
       <StaggerList className="stock-grid">
-        {filtered.slice(0, compact ? 4 : undefined).map(phone => (
-          <StaggerItem key={`${phone.model}-${phone.storage}`}>
-            <ProductCard phone={phone} compact={compact} />
+        {filtered.slice(0, compact ? 4 : undefined).map(device => (
+          <StaggerItem key={device.id}>
+            <ProductCard device={device} compact={compact} />
           </StaggerItem>
         ))}
       </StaggerList>
@@ -56,7 +62,7 @@ export function ProductList({ compact = false, initialSeries = 'All series' }: {
       )}
 
       {!compact && (
-        <BulkEnquiry phones={filtered} selected={selected} onSet={setQty} />
+        <BulkEnquiry devices={filtered} selected={selected} onSet={setQty} />
       )}
     </div>
   )

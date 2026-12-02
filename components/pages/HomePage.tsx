@@ -6,8 +6,9 @@ import { CategorySection } from '@/components/home/CategorySection'
 import { ProcessSection } from '@/components/home/ProcessSection'
 import { FaqSection } from '@/components/home/FaqSection'
 import { CtaSection } from '@/components/home/CtaSection'
+import type { Device } from '@/lib/supabase/types'
 
-export function HomePage() {
+export function HomePage({ devices = [] }: { devices?: Device[] }) {
   return (
     <>
       <HeroSection />
@@ -16,7 +17,7 @@ export function HomePage() {
 
       <FadeUp className="section wrap">
         <SectionHeading title="Current stock" href="/wholesale-stock" action="View all" />
-        <ProductList compact />
+        <ProductList devices={devices} compact />
       </FadeUp>
 
       <ProcessSection />
