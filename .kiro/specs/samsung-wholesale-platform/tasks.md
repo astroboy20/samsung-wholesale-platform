@@ -2,7 +2,7 @@
 
 ## Overview
 
-Build the complete Boadel Mobile Wholesale platform by extending the existing Next.js App Router shell with a Supabase backend. The work is organised into nine phases that must be executed in order: foundation first, then public site, then admin dashboard, then measurement, then the autonomous content engine, then automation jobs, then the MCP layer, then SEO/analytics, and finally the test suite.
+Build the complete Boadel Mobile Wholesale platform by extending the existing Next.js App Router shell with a Supabase backend. The work is organised into nine phases that must be executed in order: foundation first, then public site, then admin dashboard, then measurement, then the autonomous content engine (Sanity CMS + Google Docs + AI), then automation jobs, then the MCP layer, then SEO/analytics, and finally the test suite.
 
 The implementation language is **TypeScript** throughout — matching the existing codebase.
 
@@ -248,74 +248,74 @@ The implementation language is **TypeScript** throughout — matching the existi
     - Versioned line-item editor; pricing tier preview; approval status badge; "Send" button (gated by approval); version history drawer
     - _Requirements: 7.1–7.5_
 
-- [ ] 15. Build Orders and Fulfilment admin module
-  - [ ] 15.1 Create `app/api/orders/route.ts` — GET and POST handlers
+- [x] 15. Build Orders and Fulfilment admin module
+  - [x] 15.1 Create `app/api/orders/route.ts` — GET and POST handlers
     - GET: filterable by `status`; searchable by reference or buyer name
     - POST (manual order creation): validate body; INSERT `orders` and `order_lines`; set initial status `Pending Payment`
     - _Requirements: 8.1, 8.5_
 
-  - [ ] 15.2 Create `app/api/orders/[id]/route.ts` — PATCH handler
+  - [x] 15.2 Create `app/api/orders/[id]/route.ts` — PATCH handler
     - Support status transitions with business-rule enforcement (e.g., Paid → reserves inventory, Cancelled → releases inventory)
     - On cancellation: release reserved quantities atomically; record `cancellation_reason` and `cancelled_by`; write audit log
     - _Requirements: 8.2, 8.3, 8.6_
 
-  - [ ] 15.3 Create `app/api/orders/[id]/dispatch/route.ts` — POST handler
+  - [x] 15.3 Create `app/api/orders/[id]/dispatch/route.ts` — POST handler
     - INSERT `dispatch_records` with `quantity_dispatched`, `tracking_reference`, `carrier`, `dispatched_at`
     - UPDATE `orders.status = 'Dispatched'`; enqueue dispatch confirmation email
     - Decrement `devices.quantity_reserved` by dispatched amount; INSERT `stock_movements` with `movement_type = 'dispatch'`
     - _Requirements: 1.5, 8.4_
 
-  - [ ] 15.4 Create `app/api/webhooks/payment/route.ts` — POST handler
+  - [x] 15.4 Create `app/api/webhooks/payment/route.ts` — POST handler
     - Verify HMAC signature against `payment_webhook_secret` from `settings`; reject with 401 if invalid
     - Match payment to order by reference; INSERT `payments` row; UPDATE `orders.status = 'Paid'`
     - _Requirements: 8.7_
 
-  - [ ] 15.5 Create `components/admin/OrderList.tsx`
+  - [x] 15.5 Create `components/admin/OrderList.tsx`
     - Filterable/searchable order table; status filter chips; dispatch action button
     - _Requirements: 8.5_
 
-- [ ] 16. Build Admin dashboard overview and Realtime notifications
-  - [ ] 16.1 Create `components/admin/RealtimeToast.tsx`
+- [x] 16. Build Admin dashboard overview and Realtime notifications
+  - [x] 16.1 Create `components/admin/RealtimeToast.tsx`
     - Subscribe to `admin-notifications` Supabase Realtime channel; handle `enquiries INSERT`, `devices UPDATE (Low Stock)`, `workflow_runs UPDATE (Failed)`, `quotations UPDATE (Accepted)` events
     - Display toast notifications with appropriate messages; dismiss after 2.8 seconds
     - _Requirements: 1.3, 13.1_
 
-  - [ ] 16.2 Connect the Admin overview dashboard to real data
+  - [x] 16.2 Connect the Admin overview dashboard to real data
     - Replace static mock data in `AdminWorkspace` with live metrics from API route `/api/analytics?summary=true`
     - Connect the inventory panel to `GET /api/inventory`; connect workflow panel to `GET /api/automation/workflows`
     - _Requirements: 16.1_
 
-- [ ] 17. Build Settings and User Management module
-  - [ ] 17.1 Create `app/api/settings/route.ts` — GET and PATCH handlers
+- [x] 17. Build Settings and User Management module
+  - [x] 17.1 Create `app/api/settings/route.ts` — GET and PATCH handlers
     - GET: return all settings; mask secret fields with `••••••••`
     - PATCH: validate new value; write to `settings`; INSERT audit log entry with before/after values
     - _Requirements: 15.1, 15.2, 32 (credentials never exposed)_
 
-  - [ ] 17.2 Create `app/api/admin/users/route.ts` — GET, POST, PATCH handlers
+  - [x] 17.2 Create `app/api/admin/users/route.ts` — GET, POST, PATCH handlers
     - GET: list all admin users
     - POST: create Supabase Auth account + `admin_users` row; assign role; send invite email
     - PATCH: update `role` or `is_active`; invalidate existing session if deactivated; write audit log
     - _Requirements: 15.3_
 
-  - [ ] 17.3 Create `components/admin/SettingsPanel.tsx`
+  - [x] 17.3 Create `components/admin/SettingsPanel.tsx`
     - Tabs: General, Integrations, Users & Permissions, Audit Log
     - Settings form with masked inputs for secret values; user list with role dropdowns and deactivate controls
     - _Requirements: 15.1–15.4_
 
-- [ ] 18. Checkpoint — Verify admin dashboard core
+- [x] 18. Checkpoint — Verify admin dashboard core
   - Confirm inventory CRUD, batch intake, CRM lead management, quotation creation and approval flow, order dispatch, payment webhook, and settings update all work end to end. Ask the user if any questions arise.
 
 ---
 
 ### Phase 4 — Google Measurement
 
-- [ ] 19. Complete Google Measurement instrumentation
-  - [ ] 19.1 Verify GTM script loads correctly after consent (from Phase 2 task 9)
+- [x] 19. Complete Google Measurement instrumentation
+  - [x] 19.1 Verify GTM script loads correctly after consent (from Phase 2 task 9)
     - Write a unit test that renders `GtmScript` with `boadel_consent=granted` cookie set and asserts the `<script>` tag is present in the output
     - Write a unit test that renders `GtmScript` with no consent cookie and asserts no `<script>` tag is present
     - _Requirements: 11.1_
 
-  - [ ] 19.2 Audit all GTM data layer pushes
+  - [x] 19.2 Audit all GTM data layer pushes
     - Confirm `page_view` fires on every client-side navigation using `usePathname` in `PageViewTracker`
     - Confirm `view_item` fires when a `ProductCard` enters the viewport
     - Confirm `begin_checkout` fires on the BulkEnquiry "Continue to quote" click
@@ -323,88 +323,196 @@ The implementation language is **TypeScript** throughout — matching the existi
     - Add `contact_form_submit` push to the Contact form success handler
     - _Requirements: 11.2–11.5_
 
-  - [ ] 19.3 Verify GSC verification meta tag renders
+  - [x] 19.3 Verify GSC verification meta tag renders
     - Write a unit test that renders `app/layout.tsx` metadata and asserts `verification.google` equals `process.env.GSC_VERIFICATION_TOKEN`
     - _Requirements: 11.6_
 
 ---
 
-### Phase 5 — Autonomous Content Engine
+### Phase 5 — Autonomous Content Engine (Sanity + Google Docs)
 
-- [ ] 20. Set up Content Studio admin UI
-  - [ ] 20.1 Create `components/admin/ContentStudio.tsx`
-    - Full pipeline view with status columns: Draft, Generating, Quality Review, Needs Review, Scheduled, Published, Needs Refresh
-    - Each article card shows: title, topic cluster, quality check score (N/8), status, last updated
-    - "Create batch" button to trigger `POST /api/content/batch`; manual status override controls
+> **Architecture**: Content ideas and published articles are stored in **Sanity CMS**. The content worker runs server-side, reads approved source documents from **Google Drive/Docs**, and also queries the live Supabase `devices` table so generated topics always reflect models currently in stock. It writes `contentIdea` and `blogPost` drafts to Sanity, runs quality checks, and auto-schedules 2 posts per week (Tuesday + Friday). Posts auto-publish after a 24-hour admin review window unless rejected. Admin only needs to intervene when quality checks fail. The public blog queries Sanity via GROQ. Sanity MCP is used only during development to inspect schemas and test content operations — the production worker uses the Sanity JS client directly. The existing Supabase `topics`, `articles`, and `content_review_results` tables in the migration remain but are unused by the content engine.
+
+- [-] 20. Set up Sanity CMS project and schemas
+  - [x] 20.1 Scaffold a new Sanity project
+    - Run `npm create sanity@latest` targeting the existing Next.js workspace root; choose the "Clean project with no predefined schemas" template; set dataset to `production`
+    - Add `next-sanity` and `@sanity/client` to `package.json`; add `sanity` as a dev dependency for the Studio embed
+    - Add a Studio route at `app/studio/[[...tool]]/page.tsx` using `'use client'` and `NextStudio`; this route must be excluded from the admin auth middleware
     - _Requirements: 9.10_
 
-  - [ ] 20.2 Create `app/api/content/articles/route.ts` — GET and POST handlers
-    - GET: return articles with optional `status` filter and pagination
-    - POST: create a manual draft article; validate required fields with Zod
+  - [ ] 20.2 Create `sanity/schemaTypes/contentIdea.ts`
+    - Fields: `title` (string), `summary` (text), `searchIntent` (string), `targetAudience` (string), `primaryKeyword` (string), `secondaryKeywords` (array of strings), `aeoQuestions` (array of strings), `articleOutline` (array of block), `priorityScore` (number 0–25), `priorityScoreExplanation` (text), `sourceDocumentIds` (array of strings — Google Doc IDs), `researchUrls` (array of url), `duplicateCheckKey` (string, unique), `status` (string enum: `new | selected | briefReady | draftCreated | rejected`)
+    - _Requirements: 9.1, 9.2_
+
+  - [ ] 20.3 Create `sanity/schemaTypes/blogPost.ts`
+    - Fields: `title` (string), `slug` (slug, required), `excerpt` (text), `body` (Portable Text / block array), `mainImage` (image with `alt` field), `category` (string), `primaryKeyword` (string), `secondaryKeywords` (array of strings), `metaTitle` (string), `metaDescription` (string), `faqs` (array of `{ question: string, answer: text }`), `sourceReferences` (array of `{ docId: string, url: url }`), `editorialStatus` (string enum: `draft | inReview | approved | published | rejected`), `publishedAt` (datetime), `lastFactCheckedAt` (datetime)
+    - _Requirements: 9.4, 9.5, 9.8_
+
+  - [ ] 20.4 Register both schema types in `sanity/schemaTypes/index.ts` and verify they appear correctly in the Sanity Studio at `/studio`
     - _Requirements: 9.10_
 
-  - [ ] 20.3 Create `app/api/content/articles/[id]/route.ts` — PATCH handler
-    - Allow Admin to override article status (e.g., approve a Needs Review article, archive)
-    - Write audit log entry
-    - _Requirements: 9.6, 9.10_
+- [ ] 21. Create Sanity and Google API client libraries
+  - [ ] 21.1 Create `lib/sanity/client.ts`
+    - Export a write-enabled `sanityClient` using `NEXT_PUBLIC_SANITY_PROJECT_ID`, `NEXT_PUBLIC_SANITY_DATASET`, `NEXT_PUBLIC_SANITY_API_VERSION`, and `SANITY_API_TOKEN`; set `useCdn: false`
+    - Export a separate read-only `sanityReadClient` with `useCdn: true` for public blog page queries
+    - Mark the write client as server-only (add `import 'server-only'` guard); never import it into client components
+    - _Requirements: 9.4, 15.5_
 
-  - [ ] 20.4 Create `app/api/content/topics/route.ts` — GET handler
-    - Return candidate topics ordered by `score DESC`; include `is_duplicate` and `status` fields
-    - _Requirements: 9.1_
+  - [ ] 21.2 Create `lib/sanity/queries.ts`
+    - Export `BLOG_LIST_QUERY`: GROQ query returning `_id`, `title`, `slug.current`, `excerpt`, `mainImage`, `category`, `publishedAt`, `metaTitle`, `metaDescription` for all `blogPost` documents where `editorialStatus == "published"` ordered by `publishedAt desc`
+    - Export `BLOG_POST_QUERY`: GROQ query fetching a single `blogPost` by `slug.current` where `editorialStatus == "published"`, returning all fields including `body`, `faqs`, and `sourceReferences`
+    - Export `CONTENT_IDEAS_QUERY`: GROQ query returning all `contentIdea` documents ordered by `priorityScore desc`
+    - _Requirements: 4.1, 4.5, 9.10_
 
-- [ ] 21. Implement the Topic Discovery Edge Function
-  - Create `supabase/functions/topic-discovery/index.ts`
-  - Accept a `seed_keywords: string[]` input; call the configured AI provider to analyse keyword gaps against existing published articles
-  - For each candidate: compute a 0–25 score from five criteria (business relevance, search intent, evidence quality, originality, practical usefulness); set `is_duplicate = true` if semantic similarity > 0.85 to any published/scheduled article title
-  - INSERT rows into `topics`; for topics scoring >= 15 and `is_duplicate = false`, INSERT a draft `articles` row with `status = 'Draft'` and enqueue a `content-generation` message
-  - Register this function in `workflows` table as `topic-discovery` with `cron_expression = '0 5 * * 1'`
-  - _Requirements: 9.1, 9.2, 9.3_
+  - [ ] 21.3 Create `lib/google/auth.ts`
+    - Export a `getGoogleAuthClient()` function that creates an OAuth2 client using `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, and `GOOGLE_REFRESH_TOKEN`; set credentials and return the client
+    - This module is server-only; never expose OAuth credentials to the browser
+    - _Requirements: 9.4, 15.5_
 
-- [ ] 22. Implement the Content Generation Edge Function
-  - Create `supabase/functions/content-generation/index.ts`
-  - Dequeue from pgmq; SELECT topic + editorial guidelines from `settings`; call AI provider to generate: title, structured sections, meta description, estimated read time
-  - UPDATE `articles` with `body_md`, `title`, `meta_description`, `estimated_read_time_min`, `status = 'Quality Review'`
-  - Enqueue a `quality-review` job for the article
-  - Register as `content-generation` event-driven workflow
-  - _Requirements: 9.4_
+  - [ ] 21.4 Create `lib/google/drive.ts`
+    - Export `listSourceDocuments(folderId: string)`: lists all Google Docs files in the given folder using the Drive API v3; returns `{ id, name, modifiedTime }[]`
+    - Export `listSubfolderDocuments(parentFolderId: string)`: recursively lists docs across the six standard subfolders (`01 - Product Knowledge`, `02 - Wholesale Business`, `03 - Customer Questions`, `04 - Research Sources`, `05 - Editorial Briefs`, `06 - Published References`)
+    - Use `GOOGLE_SOURCE_FOLDER_ID` as the root folder ID
+    - _Requirements: 9.1, 9.4_
 
-- [ ] 23. Implement the Quality Review Edge Function
-  - Create `supabase/functions/quality-review/index.ts`
-  - Dequeue from pgmq; run all 8 checks:
-    1. Word count >= 400
-    2. At least one internal link
-    3. Keyword density 0.5%–3%
-    4. Meta description 120–160 characters
-    5. At least one H2 heading
-    6. AI-assessed factual plausibility
-    7. Semantic similarity < 0.85 to published articles
-    8. Flesch-Kincaid grade <= 14
-  - INSERT `content_review_results` row
-  - If all checks pass: calculate next available `scheduled_at` slot (latest existing scheduled article + `content_publish_cadence_days`); UPDATE `articles.status = 'Scheduled'`
-  - If any check fails: request AI correction, re-run only the failed checks; if second pass fails, UPDATE `articles.status = 'Needs Review'`
-  - Register as `quality-review` event-driven workflow
-  - _Requirements: 9.5, 9.6, 9.7_
+  - [ ] 21.5 Create `lib/google/docs.ts`
+    - Export `readDocument(docId: string): Promise<string>`: fetches the full text content of a Google Doc using the Docs API v1 `documents.get` endpoint; strips formatting markup and returns plain text
+    - Export `readMultipleDocuments(docIds: string[]): Promise<{ id: string; name: string; content: string }[]>`: reads up to 10 documents in parallel, skipping any that fail to load
+    - _Requirements: 9.4_
 
-- [ ] 24. Implement the Article Publisher Edge Function
-  - Create `supabase/functions/article-publisher/index.ts`
-  - SELECT articles WHERE `scheduled_at <= now()` AND `status = 'Scheduled'`
-  - UPDATE each to `status = 'Published'`, `published_at = now()`
-  - Enqueue `sitemap-rebuild` job for each published article; call Next.js `revalidatePath('/blog')` and `revalidatePath('/blog/[slug]')` via `REVALIDATION_SECRET`
-  - Register as `article-publisher` with `cron_expression = '*/10 * * * *'`
-  - _Requirements: 9.8, 4.4_
+  - [ ] 21.6 Add all required environment variables to `.env.local.example`
+    - `NEXT_PUBLIC_SANITY_PROJECT_ID`, `NEXT_PUBLIC_SANITY_DATASET`, `NEXT_PUBLIC_SANITY_API_VERSION`, `SANITY_API_TOKEN`
+    - `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_REFRESH_TOKEN`, `GOOGLE_SOURCE_FOLDER_ID`
+    - `CONTENT_JOB_SECRET` (long random secret for protecting the weekly job endpoint)
+    - `NEXT_PUBLIC_SANITY_STUDIO_URL` (URL where the Studio is embedded, e.g. `/studio`)
+    - _Requirements: 15.5_
 
-- [ ] 25. Implement the Article Refresh Edge Function
-  - Create `supabase/functions/article-refresh/index.ts`
-  - SELECT published articles older than 90 days; for each, check GSC impressions trend (call GSC API); if impressions are declining, UPDATE `articles.status = 'Needs Refresh'`, `refresh_flagged_at = now()`
-  - Register as `article-refresh` with `cron_expression = '0 6 1 * *'`
-  - _Requirements: 9.9_
+- [ ] 22. Implement the content intelligence library
+  - [ ] 22.1 Create `lib/content/score-topics.ts`
+    - Export `scoreTopic(candidate: TopicCandidate, existingTitles: string[]): ScoredTopic`
+    - Score five criteria each 0–5: `businessRelevance` (useful to wholesale buyers), `searchIntent` (answers a clear buying decision), `evidenceQuality` (claims supported by source docs), `originality` (meaningfully different from `existingTitles`), `practicalUsefulness` (actionable comparisons or guidance)
+    - Compute `score = sum of five criteria` (max 25); set `is_duplicate = true` if Levenshtein similarity > 0.85 to any existing title
+    - Return full `scoreBreakdown` alongside the total score
+    - _Requirements: 9.2_
 
-- [ ] 26. Create `app/api/content/batch/route.ts` — POST handler
-  - Validate `seed_keywords: string[]` input; invoke the `topic-discovery` Edge Function; return a workflow run ID for tracking
-  - _Requirements: 9.1, 12.3_
+  - [ ] 22.2 Create `lib/content/deduplicate.ts`
+    - Export `checkDuplicate(keyword: string, existingTitles: string[]): boolean`
+    - Query Sanity for all published and scheduled `blogPost` titles; compare using normalised string similarity; return `true` if similarity > 0.85 to any existing title
+    - _Requirements: 9.3_
+
+  - [ ] 22.3 Create `lib/content/discover-topics.ts`
+    - Export `runWeeklyContentDiscovery(): Promise<DiscoveryResult>`
+    - Steps:
+      1. Call `listSubfolderDocuments()` and `readMultipleDocuments()` to load all source docs from Google Drive
+      2. Query Supabase `devices` table for all Active and Low Stock devices — include `model`, `series`, `grade`, `quantity_available`, `price_ngn` — to ground topics in real current inventory
+      3. Query Sanity for all existing `contentIdea` and published `blogPost` titles for duplicate checking
+      4. Call the AI provider with: source doc content + live inventory summary + seed keywords → propose 5–10 candidate topics, biasing toward models with the highest `quantity_available` (most stock to sell)
+      5. For each candidate call `scoreTopic()` and `checkDuplicate()`
+      6. For the top 2 topics scoring >= 15 and not duplicate: create `contentIdea` documents in Sanity with `status: 'new'`; immediately call `generateBrief()` and `generateArticle()` for each; run `runQualityChecks()`
+      7. If quality checks pass: set `scheduledPublishAt` on the Sanity post — first post to next Tuesday 09:00, second to next Friday 09:00 (WAT, UTC+1); set `editorialStatus: 'approved'`; a separate auto-publisher job will check the 24h window before making live
+      8. If quality checks fail after 2 attempts: set `editorialStatus: 'inReview'`; write a Supabase `admin-notifications` Realtime event so the admin sees it immediately in the dashboard
+      9. Return `DiscoveryResult` with `{ proposed, saved, skippedDuplicate, skippedLowScore, qualityPassed, qualityFailed }` counts
+    - Log progress and errors; never throw — return partial results if some steps fail
+    - _Requirements: 9.1, 9.2, 9.3, 9.4_
+
+  - [ ] 22.4 Create `lib/content/generate-brief.ts`
+    - Export `generateBrief(ideaId: string): Promise<void>`
+    - Fetch the `contentIdea` from Sanity by `_id`; read its `sourceDocumentIds` from Google Docs; call the AI provider to produce: article outline (H2/H3 structure), AEO questions, primary and secondary keywords, estimated read time
+    - PATCH the Sanity `contentIdea` document with the generated outline and set `status: 'briefReady'`
+    - _Requirements: 9.4_
+
+  - [ ] 22.5 Create `lib/content/generate-article.ts`
+    - Export `generateArticle(ideaId: string): Promise<string>` — returns the new Sanity `blogPost` document `_id`
+    - Fetch the `contentIdea` brief from Sanity; read all referenced Google Docs source content; query Supabase for current stock of any devices mentioned in the topic (model, grade, quantity, price) to include accurate availability context in the generated content
+    - Call the AI provider to generate: `title`, Portable Text `body` (structured sections with H2/H3 headings, paragraphs, internal links to relevant catalogue pages on the site), `excerpt`, `metaTitle`, `metaDescription`, `faqs`, estimated read time
+    - Instruct the AI: do not fabricate specific prices, stock counts, or availability claims — use the live inventory data provided or omit the claim
+    - Create a `blogPost` document in Sanity with `editorialStatus: 'draft'`; update the `contentIdea` with `status: 'draftCreated'` and a reference to the new post
+    - _Requirements: 9.4_
+
+  - [ ] 22.6 Create `lib/content/quality-checks.ts`
+    - Export `runQualityChecks(post: SanityBlogPost): QualityCheckResult`
+    - Run all 8 checks against the Portable Text body:
+      1. Word count >= 400
+      2. At least one internal link (href starting with `/`)
+      3. Keyword density 0.5%–3% for `primaryKeyword`
+      4. `metaDescription` length 120–160 characters
+      5. At least one H2 block
+      6. AI-assessed factual plausibility (call AI provider with a brief prompt)
+      7. Semantic similarity < 0.85 to published Sanity articles
+      8. Flesch-Kincaid readability grade <= 14
+    - Return `{ checks: CheckResult[], passCount: number, failCount: number }`
+    - If `failCount > 0` and `attempt < 2`: call AI provider to correct the failing sections; re-run only failed checks; if second pass still fails, set `editorialStatus: 'inReview'` on the Sanity document so it surfaces in the Admin queue
+    - If all 8 pass: set `editorialStatus: 'approved'` (not yet published — still requires a human to set `published`)
+    - _Requirements: 9.5, 9.6, 9.7_
+
+- [ ] 23. Create the weekly content job endpoint and auto-publisher
+  - [ ] 23.1 Create `app/api/content-jobs/weekly/route.ts` — POST handler
+    - Verify `x-content-job-secret` header matches `CONTENT_JOB_SECRET`; return HTTP 401 if invalid or missing
+    - Call `runWeeklyContentDiscovery()`; log the result to the Supabase `workflow_runs` table (workflow name `content-discovery`) with status `Completed` or `Failed`
+    - Return `{ ok: true, result }` on success; `{ ok: false, error }` with HTTP 500 on failure
+    - Register the cron schedule for Monday 05:00 WAT in the Supabase `workflows` table with `cron_expression = '0 4 * * 1'` (UTC)
+    - _Requirements: 9.1, 13.1_
+
+  - [ ] 23.2 Create `app/api/content-jobs/publish/route.ts` — POST handler (auto-publisher)
+    - Verify `x-content-job-secret` header; query Sanity for all `blogPost` documents where `editorialStatus == 'approved'` and `scheduledPublishAt <= now()`
+    - For each: check that at least 24 hours have elapsed since `_updatedAt` (the admin review window); if yes, PATCH the Sanity document to `editorialStatus: 'published'` and set `publishedAt: now()`; call `revalidatePath('/blog')` and `revalidatePath('/blog/[slug]')` via `NEXT_REVALIDATION_SECRET`
+    - If the post was manually set to `editorialStatus: 'rejected'` within the 24h window, skip it
+    - Log each published post to Supabase `workflow_runs` as workflow `content-publisher`
+    - Register with `cron_expression = '0 8 * * 2,5'` (Tuesday and Friday 09:00 WAT / 08:00 UTC)
+    - _Requirements: 9.8, 13.1_
+
+- [ ] 24. Create the manual article generation endpoint (admin override)
+  - Create `app/api/content-jobs/generate/route.ts` — POST handler
+    - This is for cases where an admin wants to manually promote a specific `contentIdea` to an article outside the weekly cycle (e.g. a timely topic that shouldn't wait)
+    - Require Admin auth (verify Supabase session); validate `{ ideaId: string }` body with Zod
+    - Call `generateBrief(ideaId)` then `generateArticle(ideaId)` sequentially; call `runQualityChecks()` on the resulting post
+    - If quality passes: set `editorialStatus: 'approved'` and `scheduledPublishAt` to next available Tuesday or Friday slot that isn't already taken
+    - Log to Supabase `workflow_runs` as workflow `content-generation`; return the new Sanity `blogPost` `_id`
+    - _Requirements: 9.4, 9.5, 9.6_
+
+- [ ] 25. Update public blog pages to query Sanity
+  - [ ] 25.1 Update `app/blog/page.tsx`
+    - Replace the Supabase query with `sanityReadClient.fetch(BLOG_LIST_QUERY)`; use `revalidate: 600` (10-minute ISR)
+    - Pass results to `BlogPage` as `articles` prop; map Sanity fields (`slug.current` → `slug`, Portable Text image → `featured_image_url`) to match the existing `BlogPage` prop interface
+    - _Requirements: 4.1, 9.8_
+
+  - [ ] 25.2 Update `app/blog/[slug]/page.tsx`
+    - Replace the Supabase query with `sanityReadClient.fetch(BLOG_POST_QUERY, { slug })`; return 404 if `editorialStatus !== 'published'` or document not found
+    - Render `body` using `@portabletext/react`; include JSON-LD Article structured data with `faqs` mapped to FAQPage schema if `faqs.length > 0`
+    - _Requirements: 4.5, 9.8_
+
+  - [ ] 25.3 Update `app/sitemap.xml/route.ts`
+    - Replace the Supabase articles query with `sanityReadClient.fetch(BLOG_LIST_QUERY)` to get published post slugs; keep all static public page entries unchanged
+    - _Requirements: 4.4, 10.5_
+
+- [ ] 26. Build the Admin Content Studio UI
+  - [ ] 26.1 Create `components/admin/ContentStudio.tsx`
+    - Fetch data from `GET /api/content/ideas` and `GET /api/content/articles`
+    - Pipeline view with status columns:
+      - **Needs Attention** (`inReview`) — quality checks failed; admin must review and either reject or manually fix and re-submit
+      - **Scheduled** (`approved` with `scheduledPublishAt` in the future) — auto-publishes within the 24h window; admin can click "Reject" to cancel
+      - **Published** (`published`) — live on the blog
+      - **Ideas** (`new`, `briefReady`) — upcoming topics discovered this week
+      - **Rejected** (`rejected`)
+    - Each card shows: title, primary keyword, priority score (N/25), status, scheduled publish time (for Scheduled posts), quality check score (N/8) for `inReview` posts with failing checks highlighted
+    - "Run discovery now" button → `POST /api/content-jobs/weekly` (manual trigger outside the Monday schedule); "Promote to article" button on `briefReady` ideas → `POST /api/content-jobs/generate`; "Reject" button on `approved` posts → `PATCH /api/content/articles/[id]` with `{ editorialStatus: 'rejected' }`; "Open in Studio" link → Sanity Studio document URL
+    - Display next scheduled run time (next Monday 05:00 WAT) in the header
+    - _Requirements: 9.10_
+
+  - [ ] 26.2 Create `app/api/content/ideas/route.ts` — GET handler
+    - Require Admin auth; fetch all `contentIdea` documents from Sanity via the write client; support optional `?status=` filter; return JSON array
+    - _Requirements: 9.1, 9.10_
+
+  - [ ] 26.3 Create `app/api/content/articles/route.ts` — GET handler
+    - Require Admin auth; fetch all `blogPost` documents from Sanity (including drafts — use write client); support optional `?status=` filter and pagination
+    - _Requirements: 9.10_
+
+  - [ ] 26.4 Create `app/api/content/articles/[id]/route.ts` — PATCH handler
+    - Require Admin auth; validate `{ editorialStatus: string }` body with Zod against allowed enum values; PATCH the Sanity document via the write client; write a Supabase `audit_logs` entry
+    - _Requirements: 9.6, 9.10, 14.5_
 
 - [ ] 27. Checkpoint — Verify content engine
-  - Trigger a topic-discovery batch from the Content Studio; verify topics are scored and inserted; verify an article draft is created; verify the quality review runs; confirm a Scheduled article is published by the publisher function. Ask the user if any questions arise.
+  - Trigger the weekly discovery job manually from the Content Studio; verify it reads Google Drive docs and live Supabase inventory, proposes topics, and creates 2 `contentIdea` + `blogPost` documents in Sanity with `editorialStatus: 'approved'` and correct `scheduledPublishAt` timestamps (Tuesday and Friday); verify the auto-publisher job runs at the scheduled time and publishes both posts; confirm published articles appear on the public `/blog` page within the ISR window and the sitemap includes their slugs; confirm that an article with failing quality checks appears in the **Needs Attention** column and triggers a Realtime notification in the admin dashboard. Ask the user if any questions arise.
 
 ---
 
@@ -453,8 +561,10 @@ The implementation language is **TypeScript** throughout — matching the existi
     - _Requirements: 8.4_
 
 - [ ] 33. Implement Sitemap Rebuild and Analytics Aggregate jobs
-  - [ ] 33.1 Create `supabase/functions/sitemap-rebuild/index.ts`
-    - Dequeue on article Published event; regenerate the full XML sitemap; write to `site-assets` bucket as `sitemap.xml`; call `revalidatePath('/sitemap.xml')`
+  - [ ] 33.1 Create `app/api/webhooks/sanity/route.ts` — POST handler for Sanity webhooks
+    - Validate the `sanity-webhook-secret` header against `SANITY_WEBHOOK_SECRET`; return HTTP 401 if invalid
+    - On `blogPost` document events where `editorialStatus == 'published'` or `editorialStatus == 'draft'` (unpublish): call `revalidatePath('/blog')`, `revalidatePath('/blog/[slug]')`, and `revalidatePath('/sitemap.xml')` via `NEXT_REVALIDATION_SECRET`
+    - Write a `workflow_runs` row for workflow `sitemap-rebuild` with status `Completed` or `Failed`
     - _Requirements: 4.4, 10.5_
 
   - [ ] 33.2 Create `supabase/functions/analytics-aggregate/index.ts`

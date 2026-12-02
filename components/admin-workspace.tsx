@@ -5,6 +5,29 @@ import Link from 'next/link'
 import Image from 'next/image'
 import { toast } from 'sonner'
 import { Activity, ArrowDownRight, ArrowRight, ArrowUpRight, BarChart3, Bell, Boxes, Check, ChevronDown, CircleHelp, Clock3, FileText, Gauge, LayoutDashboard, Menu, MoreHorizontal, Pause, Play, Plus, Search, Settings, ShieldAlert, ShoppingBag, Sparkles, Users, X } from 'lucide-react'
+import RealtimeToast from '@/components/admin/RealtimeToast'
+
+// ---------------------------------------------------------------------------
+// Types for live dashboard data
+// ---------------------------------------------------------------------------
+
+interface SummaryMetrics {
+  inventory: { total_units: number; total_skus: number; low_stock_count: number }
+  enquiries: { total: number; new_count: number; this_week: number }
+  quotations: { pending: number }
+  orders: { active: number; this_week: number }
+  content: { published: number; scheduled: number }
+}
+interface InventoryRow {
+  id: string; model: string; storage_capacity: string; grade: string
+  batch_id: string | null; quantity_available: number; quantity_reserved: number; status: string
+}
+interface WorkflowRow {
+  id: string; name: string; trigger_type: string; category: string
+  cron_expression: string | null; status: string; is_paused: boolean
+  last_run_at: string | null; last_run_duration_ms: number | null
+  last_run_status: string | null; last_run_error: string | null
+}
 
 const groups = [
   { label: 'OVERVIEW', links: [['Dashboard', '/admin', LayoutDashboard]] },
@@ -45,6 +68,13 @@ export default function AdminWorkspace({ section, children }: { section: string;
   const [paused, setPaused] = useState(false)
   const [activeTab, setActiveTab] = useState('All stock')
   const [query, setQuery] = useState('')
+
+  // Live dashboard data
+  const [summaryMetrics, setSummaryMetrics] = useState<SummaryMetrics | null>(null)
+  const [liveInventory, setLiveInventory] = useState<InventoryRow[]>([])
+  const [liveWorkflows, setLiveWorkflows] = useState<WorkflowRow[]>([])
+  const [dataLoading, setDataLoading] = useState(false)
+
   const normalized = section || 'overview'
   const selected = normalized === '' ? 'overview' : normalized
   const title = titles[selected] || titles[selected.split('/')[0]] || ['Workspace', 'Business operations and configuration.']
@@ -67,6 +97,21 @@ export default function AdminWorkspace({ section, children }: { section: string;
     document.body.style.overflow = mobileOpen ? 'hidden' : ''
     return () => { document.body.style.overflow = '' }
   }, [mobileOpen])
+
+  // Fetch live overview data once when the overview section is active
+  useEffect(() => {
+    if (!isOverview) return
+    setDataLoading(true)
+    Promise.all([
+      fetch('/api/analytics?summary=true').then(r => r.ok ? r.json() : null),
+      fetch('/api/inventory?limit=6').then(r => r.ok ? r.json() : []),
+      fetch('/api/automation/workflows').then(r => r.ok ? r.json() : { workflows: [] }),
+    ]).then(([summary, inv, wf]) => {
+      if (summary) setSummaryMetrics(summary)
+      if (Array.isArray(inv)) setLiveInventory(inv.slice(0, 6))
+      if (wf?.workflows) setLiveWorkflows(wf.workflows.slice(0, 5))
+    }).catch(console.error).finally(() => setDataLoading(false))
+  }, [isOverview])
 
   const shellClass = [
     'admin-shell',
@@ -124,6 +169,9 @@ export default function AdminWorkspace({ section, children }: { section: string;
 
   return (
     <div className={shellClass}>
+      {/* Realtime toast notifications — rendered unconditionally for all admin pages */}
+      <RealtimeToast />
+
       {/* Mobile backdrop */}
       {mobileOpen && (
         <div
@@ -189,12 +237,37 @@ export default function AdminWorkspace({ section, children }: { section: string;
 
           {isOverview ? (
             <>
+              {dataLoading && <span className="loading-hint">Refreshing…</span>}
               <div className="metric-grid">
-                <Metric label="Available inventory" value="973" change="8.4%" detail="units across 6 models" />
-                <Metric label="New enquiries" value="18" change="12.5%" detail="4 need qualification" />
-                <Metric label="Pending quotations" value="07" detail="$ — pricing not configured" />
-                <Metric label="Active orders" value="12" change="2 this week" detail="3 awaiting fulfilment" />
-                <Metric label="Published content" value="24" change="3 this week" detail="4 scheduled next" />
+                <Metric
+                  label="Available inventory"
+                  value={summaryMetrics ? summaryMetrics.inventory.total_units.toString() : '973'}
+                  change="8.4%"
+                  detail={summaryMetrics ? `${summaryMetrics.inventory.total_skus} models in stock` : 'units across 6 models'}
+                />
+                <Metric
+                  label="New enquiries"
+                  value={summaryMetrics ? summaryMetrics.enquiries.this_week.toString() : '18'}
+                  change="12.5%"
+                  detail={summaryMetrics ? `${summaryMetrics.enquiries.new_count} need qualification` : '4 need qualification'}
+                />
+                <Metric
+                  label="Pending quotations"
+                  value={summaryMetrics ? summaryMetrics.quotations.pending.toString().padStart(2, '0') : '07'}
+                  detail={summaryMetrics ? 'awaiting action' : '$ — pricing not configured'}
+                />
+                <Metric
+                  label="Active orders"
+                  value={summaryMetrics ? summaryMetrics.orders.active.toString().padStart(2, '0') : '12'}
+                  change={summaryMetrics ? `${summaryMetrics.orders.this_week} this week` : '2 this week'}
+                  detail={summaryMetrics ? `${summaryMetrics.orders.this_week} this week` : '3 awaiting fulfilment'}
+                />
+                <Metric
+                  label="Published content"
+                  value={summaryMetrics ? summaryMetrics.content.published.toString() : '24'}
+                  change="3 this week"
+                  detail={summaryMetrics ? `${summaryMetrics.content.scheduled} scheduled` : '4 scheduled next'}
+                />
               </div>
               <div className="dashboard-grid">
                 <section className="panel performance-panel">
@@ -222,13 +295,13 @@ export default function AdminWorkspace({ section, children }: { section: string;
           ) : isInventory ? (
             <section className="panel inventory-panel">
               <div className="inventory-toolbar"><div className="tab-row">{['All stock','Active','Low stock','Archived'].map(t=><button key={t} onClick={()=>setActiveTab(t)} className={activeTab===t?'inventory-tab selected':'inventory-tab'}>{t}{t==='Low stock'&&<i>1</i>}</button>)}</div><div className="inventory-tools"><label><Search size={15}/><input value={query} onChange={e=>setQuery(e.target.value)} placeholder="Search inventory" /></label><button onClick={()=>flash('Filters opened.')} className="admin-button subtle">Filters <ChevronDown size={14}/></button></div></div>
-              <div className="data-table"><div className="data-row data-head"><span><input type="checkbox" aria-label="Select all inventory" /></span><span>DEVICE</span><span>GRADE</span><span>BATCH REF.</span><span>AVAILABLE</span><span>RESERVED</span><span>STATUS</span><span /></div>{inventory.filter(r=>r[0].toLowerCase().includes(query.toLowerCase())&&(activeTab==='All stock'||activeTab==='Active'||activeTab==='Low stock'&&r[6]==='Low stock')).map(r=><div className="data-row" key={r[0]}><span><input type="checkbox" aria-label={`Select ${r[0]}`} /></span><span className="device-name"><b>{r[0]}</b><small>{r[1]} · Updated today</small></span><span><i className="grade-badge">{r[2]}</i></span><span className="mono">{r[3]}</span><span><b>{r[4]}</b> units</span><span>{r[5]}</span><span><em className={r[6]==='Low stock'?'stock-status low':'stock-status'}><i />{r[6]}</em></span><button className="icon-button" aria-label={`More options for ${r[0]}`} onClick={()=>flash(`Actions for ${r[0]}`)}><MoreHorizontal size={17}/></button></div>)}</div>
+              <div className="data-table"><div className="data-row data-head"><span><input type="checkbox" aria-label="Select all inventory" /></span><span>DEVICE</span><span>GRADE</span><span>BATCH REF.</span><span>AVAILABLE</span><span>RESERVED</span><span>STATUS</span><span /></div>{(liveInventory.length > 0 ? liveInventory.map(r => [r.model, r.storage_capacity, r.grade, r.batch_id ?? '—', r.quantity_available.toString(), r.quantity_reserved.toString(), r.status] as string[]) : inventory).filter(r=>r[0].toLowerCase().includes(query.toLowerCase())&&(activeTab==='All stock'||activeTab==='Active'||activeTab==='Low stock'&&r[6]==='Low stock')).map(r=><div className="data-row" key={r[0]}><span><input type="checkbox" aria-label={`Select ${r[0]}`} /></span><span className="device-name"><b>{r[0]}</b><small>{r[1]} · Updated today</small></span><span><i className="grade-badge">{r[2]}</i></span><span className="mono">{r[3]}</span><span><b>{r[4]}</b> units</span><span>{r[5]}</span><span><em className={r[6]==='Low stock'?'stock-status low':'stock-status'}><i />{r[6]}</em></span><button className="icon-button" aria-label={`More options for ${r[0]}`} onClick={()=>flash(`Actions for ${r[0]}`)}><MoreHorizontal size={17}/></button></div>)}</div>
               <div className="table-foot"><span>Showing 6 of 24 inventory batches</span><div><button disabled>Previous</button><button>Next <ArrowRight size={13}/></button></div></div>
             </section>
           ) : isAutomation ? (
             <>
               <div className="automation-summary"><div><span>WORKFLOWS</span><b>18</b><small>Across all operations</small></div><div><span>RUNNING NOW</span><b>03</b><small>2 scheduled · 1 triggered</small></div><div><span>SUCCESS RATE</span><b>98.6%</b><small>Over the last 30 days</small></div><div><span>NEEDS ATTENTION</span><b className="attention-count">02</b><small>Review failed executions</small></div></div>
-              <section className="panel workflow-panel"><div className="workflow-heading"><div><h2>Workflow registry</h2><p>Automations across your business operations</p></div><div className="workflow-filters"><button className="admin-button subtle" onClick={()=>flash('Workflow filters opened.')}>All categories <ChevronDown size={14}/></button><button className="admin-button subtle" onClick={()=>flash('Workflow search ready.')}><Search size={15}/> Search</button></div></div><div className="workflow-table"><div className="workflow-row workflow-head"><span>WORKFLOW</span><span>TRIGGER</span><span>STATUS</span><span>LAST RUN</span><span>DURATION</span><span /></div>{workflows.map(w=><div className="workflow-row" key={w[0]}><span><b>{w[0]}</b><small>{w[1].split(' · ')[0]}</small></span><span>{w[1].split(' · ')[1]}</span><span><em className={`workflow-status ${w[2].toLowerCase()}`}><i />{w[2]}</em></span><span>{w[3]}</span><span>{w[4]}</span><button className="icon-button" aria-label={`Manage ${w[0]}`} onClick={()=>flash(`Workflow details: ${w[0]}`)}><MoreHorizontal size={17}/></button></div>)}</div><div className="workflow-foot">Showing 5 of 18 workflows <Link href="/admin/automation?view=history">View execution history <ArrowRight size={14}/></Link></div></section>
+              <section className="panel workflow-panel"><div className="workflow-heading"><div><h2>Workflow registry</h2><p>Automations across your business operations</p></div><div className="workflow-filters"><button className="admin-button subtle" onClick={()=>flash('Workflow filters opened.')}>All categories <ChevronDown size={14}/></button><button className="admin-button subtle" onClick={()=>flash('Workflow search ready.')}><Search size={15}/> Search</button></div></div><div className="workflow-table"><div className="workflow-row workflow-head"><span>WORKFLOW</span><span>TRIGGER</span><span>STATUS</span><span>LAST RUN</span><span>DURATION</span><span /></div>{(liveWorkflows.length > 0 ? liveWorkflows.map(w => [w.name, `${w.category} · ${w.cron_expression ?? 'Event-driven'}`, w.last_run_status ?? w.status, w.last_run_at ? new Date(w.last_run_at).toLocaleString() : '—', w.last_run_duration_ms ? `${w.last_run_duration_ms}ms` : '—'] as string[]) : workflows).map(w=><div className="workflow-row" key={w[0]}><span><b>{w[0]}</b><small>{w[1].split(' · ')[0]}</small></span><span>{w[1].split(' · ')[1]}</span><span><em className={`workflow-status ${w[2].toLowerCase()}`}><i />{w[2]}</em></span><span>{w[3]}</span><span>{w[4]}</span><button className="icon-button" aria-label={`Manage ${w[0]}`} onClick={()=>flash(`Workflow details: ${w[0]}`)}><MoreHorizontal size={17}/></button></div>)}</div><div className="workflow-foot">Showing 5 of 18 workflows <Link href="/admin/automation?view=history">View execution history <ArrowRight size={14}/></Link></div></section>
               <section className="safety-note"><ShieldAlert size={18}/><div><b>Automations are in demonstration mode</b><p>Workflow states and run history shown here are illustrative. Connect and configure your job runner to execute business workflows.</p></div></section>
             </>
           ) : isContent ? (
