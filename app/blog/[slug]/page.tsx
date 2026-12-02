@@ -4,8 +4,7 @@ import { createServerClient } from '@/lib/supabase/server'
 import { ArticlePage } from '@/components/pages/ArticlePage'
 import type { Article } from '@/lib/supabase/types'
 
-// Revalidate every 10 minutes (ISR) — matches the blog listing cadence
-export const revalidate = 600
+export const dynamic = 'force-dynamic'
 
 type Props = { params: Promise<{ slug: string }> }
 

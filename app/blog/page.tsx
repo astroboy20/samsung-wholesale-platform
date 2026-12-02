@@ -3,7 +3,7 @@ import { BlogPage } from '@/components/pages/BlogPage'
 import type { Article } from '@/lib/supabase/types'
 
 // Revalidate every 10 minutes (ISR)
-export const revalidate = 600
+export const dynamic = 'force-dynamic'
 
 export const metadata = {
   title: 'Insights',

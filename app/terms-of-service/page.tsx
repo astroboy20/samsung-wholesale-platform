@@ -2,6 +2,8 @@ import { createServerClient } from '@/lib/supabase/server'
 import { RichTextPage } from '@/components/pages/RichTextPage'
 import type { Metadata } from 'next'
 
+export const dynamic = 'force-dynamic'
+
 export const metadata: Metadata = {
   title: 'Terms of Service',
   description: 'Terms and conditions governing the use of Boadel Mobile Wholesale services.',

@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { createServerClient } from '@/lib/supabase/server'
+import { createServerClient, createAnonServerClient } from '@/lib/supabase/server'
 
 // ---------------------------------------------------------------------------
 // Role definitions
@@ -230,13 +230,14 @@ export function checkPermission(role: AdminRole, permission: Permission): boolea
  */
 export function requirePermission(permission: Permission) {
   return async (request: NextRequest): Promise<NextResponse | null> => {
-    const supabase = await createServerClient()
+    const anonClient = await createAnonServerClient()
+    const serviceClient = createServerClient()
 
-    // Resolve the authenticated user.
+    // Resolve the authenticated user via the anon client (reads session cookie).
     const {
       data: { user },
       error: authError,
-    } = await supabase.auth.getUser()
+    } = await anonClient.auth.getUser()
 
     if (authError || !user) {
       return NextResponse.json(
@@ -245,8 +246,8 @@ export function requirePermission(permission: Permission) {
       )
     }
 
-    // Look up the admin_users record to get the role.
-    const { data: adminUser } = await supabase
+    // Look up the admin_users record via the service client (bypasses RLS).
+    const { data: adminUser } = await serviceClient
       .from('admin_users')
       .select('id, role')
       .eq('auth_id', user.id)
@@ -269,7 +270,7 @@ export function requirePermission(permission: Permission) {
         request.headers.get('x-real-ip') ??
         null
 
-      await supabase.from('audit_logs').insert({
+      await serviceClient.from('audit_logs').insert({
         admin_id: adminUser.id,
         action_type: 'auth',
         resource_type: 'permission_check',

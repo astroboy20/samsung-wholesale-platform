@@ -3,6 +3,8 @@ import PublicSite from '@/components/public-site'
 import { createServerClient } from '@/lib/supabase/server'
 import type { Metadata } from 'next'
 
+export const dynamic = 'force-dynamic'
+
 export const metadata: Metadata = {
   title: 'About',
   description:

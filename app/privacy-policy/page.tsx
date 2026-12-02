@@ -2,6 +2,8 @@ import { createServerClient } from '@/lib/supabase/server'
 import { RichTextPage } from '@/components/pages/RichTextPage'
 import type { Metadata } from 'next'
 
+export const dynamic = 'force-dynamic'
+
 export const metadata: Metadata = {
   title: 'Privacy Policy',
   description: 'How Boadel Mobile Wholesale collects, uses, and protects your data.',
