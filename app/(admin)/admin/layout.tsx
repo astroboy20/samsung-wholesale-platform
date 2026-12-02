@@ -26,7 +26,7 @@ export default async function AdminLayout({ children }: Props) {
 
   // Use the service role client to query admin_users — bypasses RLS so the
   // check is authoritative regardless of the user's role.
-  const serviceClient = await createServerClient()
+  const serviceClient = createServerClient()
 
   const { data: adminUser } = await serviceClient
     .from('admin_users')

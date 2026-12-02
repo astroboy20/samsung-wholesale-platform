@@ -1,31 +1,22 @@
 import { createServerClient as createSupabaseServerClient } from '@supabase/ssr'
+import { createClient } from '@supabase/supabase-js'
 import { cookies } from 'next/headers'
 
 /**
- * Creates a Supabase server client using the SERVICE ROLE key.
+ * Creates a Supabase admin client using the SERVICE ROLE key.
+ * Uses the plain supabase-js client (no cookie handling) so the service role
+ * key is never overridden by a user session cookie.
  * Use for privileged database queries (bypasses RLS).
- * NEVER use this to validate user sessions — use createAnonServerClient() for that.
+ * NEVER expose this client or its key to the browser.
  */
-export async function createServerClient() {
-  const cookieStore = await cookies()
-
-  return createSupabaseServerClient(
+export function createServerClient() {
+  return createClient(
     process.env.NEXT_PUBLIC_SUPABASE_URL!,
     process.env.SUPABASE_SERVICE_ROLE_KEY!,
     {
-      cookies: {
-        getAll() {
-          return cookieStore.getAll()
-        },
-        setAll(cookiesToSet) {
-          try {
-            cookiesToSet.forEach(({ name, value, options }) =>
-              cookieStore.set(name, value, options)
-            )
-          } catch {
-            // Safe to ignore in Server Components — middleware handles refresh.
-          }
-        },
+      auth: {
+        autoRefreshToken: false,
+        persistSession: false,
       },
     }
   )
