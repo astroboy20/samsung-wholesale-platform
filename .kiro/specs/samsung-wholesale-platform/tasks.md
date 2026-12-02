@@ -179,72 +179,72 @@ The implementation language is **TypeScript** throughout — matching the existi
   - Create `lib/admin-data.ts` with typed fetch helpers for each domain (wraps `fetch('/api/...')` with error handling)
   - _Requirements: 14.2_
 
-- [ ] 12. Build Inventory Management admin module
-  - [ ] 12.1 Create `components/admin/InventoryTable.tsx`
+- [x] 12. Build Inventory Management admin module
+  - [x] 12.1 Create `components/admin/InventoryTable.tsx`
     - Paginated, searchable, filterable table (model, storage, grade, batch ref, available, reserved, status)
     - Fetch data from `GET /api/inventory`; support query params `series`, `model`, `grade`, `status`
     - Render the Low Stock status badge and "Out of Stock" indicator
     - _Requirements: 1.1, 1.3, 1.7_
 
-  - [ ] 12.2 Create `app/api/inventory/route.ts` — POST handler
+  - [x] 12.2 Create `app/api/inventory/route.ts` — POST handler
     - Validate body with Zod; INSERT `devices` row; INSERT `batches` row if new batch
     - Write to `audit_logs`; return created device JSON
     - _Requirements: 1.1, 1.2, 14.5_
 
-  - [ ] 12.3 Create `app/api/inventory/[id]/route.ts` — PATCH and DELETE handlers
+  - [x] 12.3 Create `app/api/inventory/[id]/route.ts` — PATCH and DELETE handlers
     - PATCH: validate fields, UPDATE `devices`; use a serializable transaction for quantity changes; reject if `quantity_available` would go negative (HTTP 422)
     - DELETE: set `status = 'Archived'` (soft delete only); write audit log
     - INSERT `stock_movements` row on every quantity change
     - _Requirements: 1.4, 1.5, 1.6, 14.5_
 
-  - [ ] 12.4 Create `components/admin/BatchIntakeForm.tsx` and `app/api/inventory/batches/route.ts`
+  - [x] 12.4 Create `components/admin/BatchIntakeForm.tsx` and `app/api/inventory/batches/route.ts`
     - Form collects: batch reference, intake date, supplier, quantity received, notes, and one or more device lines
     - POST handler: generate unique batch reference if not provided; INSERT `batches` and all `devices` rows; INSERT `stock_movements` with `movement_type = 'intake'`
     - _Requirements: 1.2_
 
-- [ ] 13. Build CRM and Lead Management admin module
-  - [ ] 13.1 Create `app/api/leads/route.ts` — GET handler
+- [x] 13. Build CRM and Lead Management admin module
+  - [x] 13.1 Create `app/api/leads/route.ts` — GET handler
     - Support query params for `status`, `search`, `assigned_admin`, pagination; return lead list with `enquiry_count`
     - _Requirements: 6.7_
 
-  - [ ] 13.2 Create `app/api/leads/[id]/status/route.ts` — POST handler
+  - [x] 13.2 Create `app/api/leads/[id]/status/route.ts` — POST handler
     - Validate `new_status` against the allowed enum; UPDATE `leads.status`; INSERT `lead_status_history` row; write audit log
     - _Requirements: 6.4, 14.5_
 
-  - [ ] 13.3 Create `components/admin/LeadList.tsx` and `components/admin/LeadDetail.tsx`
+  - [x] 13.3 Create `components/admin/LeadList.tsx` and `components/admin/LeadDetail.tsx`
     - `LeadList`: searchable/filterable table with buyer name, company, status, score, last activity, enquiry count
     - `LeadDetail`: timeline view of `lead_status_history`; status change control; linked enquiries and quotations list
     - _Requirements: 6.3, 6.7_
 
-  - [ ] 13.4 Create `app/api/enquiries/route.ts` — GET handler (admin view)
+  - [x] 13.4 Create `app/api/enquiries/route.ts` — GET handler (admin view)
     - Return all enquiries with lead linkage; support filtering by status, search by reference or buyer name
     - _Requirements: 6.7_
 
-- [ ] 14. Build Quotation Engine admin module
-  - [ ] 14.1 Create `app/api/quotations/route.ts` — POST handler
+- [-] 14. Build Quotation Engine admin module
+  - [x] 14.1 Create `app/api/quotations/route.ts` — POST handler
     - Accept `lead_id`; SELECT lead + device lines; SELECT active `pricing_rules`
     - Apply tier discount calculation per design spec; INSERT `quotations`, `quotation_lines`, `quotation_versions[v1]`
     - Generate unique reference (`QT-{YYYYMMDD}-{random4hex}`); return draft quotation JSON
     - _Requirements: 7.1, 7.2_
 
-  - [ ] 14.2 Create `app/api/quotations/[id]/route.ts` — GET and PATCH handlers
+  - [x] 14.2 Create `app/api/quotations/[id]/route.ts` — GET and PATCH handlers
     - PATCH: before modifying lines, INSERT a `quotation_versions` snapshot of the current state; then UPDATE `quotation_lines` and recalculate `total_ngn`
     - Enforce approval gate: if `total_ngn > quotation_approval_limit_ngn` and `approved_by` is null, reject send actions with HTTP 422
     - _Requirements: 7.3, 7.4_
 
-  - [ ] 14.3 Create `app/api/quotations/[id]/approve/route.ts` — POST handler
+  - [x] 14.3 Create `app/api/quotations/[id]/approve/route.ts` — POST handler
     - Verify requesting user has role `Approver` or `Super Admin`; set `approved_by` and `status = 'Approved'`; write audit log
     - _Requirements: 7.4_
 
-  - [ ] 14.4 Create `app/api/quotations/[id]/pdf/route.ts` — POST handler
+  - [x] 14.4 Create `app/api/quotations/[id]/pdf/route.ts` — POST handler
     - Invoke the `pdf-generator` Edge Function with `quotation_id`; wait for the returned `pdf_url`; update `quotations.pdf_url`
     - _Requirements: 7.5_
 
-  - [ ] 14.5 Create `app/api/quotations/accept/[token]/route.ts` — POST handler
+  - [x] 14.5 Create `app/api/quotations/accept/[token]/route.ts` — POST handler
     - Look up quotation by `accept_token`; verify not Expired; set `status = 'Accepted'`, `accepted_at = now()`; INSERT `orders` and `order_lines` from quotation data; UPDATE `leads.status = 'Converted'`; stop active follow-up sequences
     - _Requirements: 7.7, 6.6_
 
-  - [ ] 14.6 Create `components/admin/QuotationEditor.tsx`
+  - [x] 14.6 Create `components/admin/QuotationEditor.tsx`
     - Versioned line-item editor; pricing tier preview; approval status badge; "Send" button (gated by approval); version history drawer
     - _Requirements: 7.1–7.5_
 

@@ -1,6 +1,103 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { z } from 'zod'
 import { createServerClient } from '@/lib/supabase/server'
+import { requirePermission } from '@/lib/admin-auth'
+
+/**
+ * GET /api/enquiries
+ *
+ * Admin view: returns all enquiries with lead linkage. Supports filtering by
+ * status, search by reference or buyer name, and optional lead_id scoping.
+ *
+ * Query parameters (all optional):
+ *   status   — filter by enquiry status (New | Linked | Archived)
+ *   search   — partial match on reference, full_name, business_name, or email
+ *   lead_id  — return only enquiries linked to a specific lead UUID
+ *   page     — page number (1-based, default 1)
+ *   limit    — page size (default 20, max 100)
+ *
+ * Requirements: 6.7
+ */
+
+const ENQUIRY_STATUSES = ['New', 'Linked', 'Archived'] as const
+
+const getQuerySchema = z.object({
+  status: z.enum(ENQUIRY_STATUSES).optional(),
+  search: z.string().optional(),
+  lead_id: z.string().uuid().optional(),
+  page: z.coerce.number().int().min(1).default(1),
+  limit: z.coerce.number().int().min(1).max(100).default(20),
+})
+
+export async function GET(request: NextRequest) {
+  // Auth guard — requires enquiries:read permission
+  const denied = await requirePermission('enquiries:read')(request)
+  if (denied) return denied
+
+  const { searchParams } = request.nextUrl
+  const rawParams = {
+    status: searchParams.get('status') ?? undefined,
+    search: searchParams.get('search') ?? undefined,
+    lead_id: searchParams.get('lead_id') ?? undefined,
+    page: searchParams.get('page') ?? undefined,
+    limit: searchParams.get('limit') ?? undefined,
+  }
+
+  const parsed = getQuerySchema.safeParse(rawParams)
+  if (!parsed.success) {
+    return NextResponse.json(
+      { error: 'Invalid query parameters', details: parsed.error.flatten().fieldErrors },
+      { status: 400 }
+    )
+  }
+
+  const { status, search, lead_id, page, limit } = parsed.data
+  const offset = (page - 1) * limit
+
+  const supabase = createServerClient()
+
+  // Join with leads to surface lead linkage details
+  let query = supabase
+    .from('enquiries')
+    .select('*, lead:leads(id, full_name, business_name, status)', { count: 'exact' })
+
+  if (status) {
+    query = query.eq('status', status)
+  }
+
+  if (lead_id) {
+    query = query.eq('lead_id', lead_id)
+  }
+
+  if (search) {
+    query = query.or(
+      `reference.ilike.%${search}%,full_name.ilike.%${search}%,business_name.ilike.%${search}%,email.ilike.%${search}%`
+    )
+  }
+
+  query = query
+    .order('submitted_at', { ascending: false })
+    .range(offset, offset + limit - 1)
+
+  const { data: enquiries, error, count } = await query
+
+  if (error) {
+    console.error('[GET /api/enquiries] Supabase error:', error.message)
+    return NextResponse.json(
+      { error: 'Failed to fetch enquiries' },
+      { status: 500 }
+    )
+  }
+
+  return NextResponse.json({
+    enquiries: enquiries ?? [],
+    total: count ?? 0,
+    page,
+    limit,
+  })
+}
+
+// ---------------------------------------------------------------------------
 
 /**
  * POST /api/enquiries
