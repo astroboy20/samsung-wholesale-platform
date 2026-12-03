@@ -8,6 +8,8 @@ import { ContactPage } from '@/components/pages/ContactPage'
 import { QuotePage }  from '@/components/pages/QuotePage'
 import { StockPage }  from '@/components/pages/StockPage'
 import { BlogPage }   from '@/components/pages/BlogPage'
+import { SelectionProvider } from '@/components/catalogue/SelectionContext'
+import { BulkEnquiry }       from '@/components/catalogue/BulkEnquiry'
 import type { Device, Article } from '@/lib/supabase/types'
 
 
@@ -50,10 +52,13 @@ export default function PublicSite({
   }
 
   return (
-    <div className="public-shell">
-      <SiteHeader page={page} />
-      {content()}
-      <SiteFooter />
-    </div>
+    <SelectionProvider>
+      <div className="public-shell">
+        <SiteHeader page={page} />
+        {content()}
+        <SiteFooter />
+        <BulkEnquiry />
+      </div>
+    </SelectionProvider>
   )
 }

@@ -4,7 +4,7 @@ import { useMemo, useState } from 'react'
 import { StaggerList, StaggerItem } from '@/components/motion'
 import { ProductCard } from './ProductCard'
 import { CatalogueToolbar } from './CatalogueToolbar'
-import { BulkEnquiry } from './BulkEnquiry'
+import { useSelection } from './SelectionContext'
 import type { Device } from '@/lib/supabase/types'
 
 interface ProductListProps {
@@ -14,11 +14,12 @@ interface ProductListProps {
 }
 
 export function ProductList({ devices = [], compact = false, initialSeries = 'All series' }: ProductListProps) {
-  const [query, setQuery]       = useState('')
-  const [series, setSeries]     = useState(initialSeries)
-  const [storage, setStorage]   = useState('Any storage')
-  const [sort, setSort]         = useState('Featured')
-  const [selected, setSelected] = useState<Record<string, number>>({})
+  const [query, setQuery]     = useState('')
+  const [series, setSeries]   = useState(initialSeries)
+  const [storage, setStorage] = useState('Any storage')
+  const [sort, setSort]       = useState('Featured')
+
+  const { selected, setQty } = useSelection()
 
   const filtered = useMemo(() => {
     const result = devices.filter(d =>
@@ -32,10 +33,12 @@ export function ProductList({ devices = [], compact = false, initialSeries = 'Al
     return result
   }, [devices, query, series, storage, sort])
 
-  const setQty = (key: string, qty: number) =>
-    setSelected(c => ({ ...c, [key]: qty }))
-
-  const clearFilters = () => { setQuery(''); setSeries('All series'); setStorage('Any storage'); setSort('Featured') }
+  const clearFilters = () => {
+    setQuery('')
+    setSeries('All series')
+    setStorage('Any storage')
+    setSort('Featured')
+  }
 
   return (
     <div className="catalogue-area" id="catalogue">
@@ -47,11 +50,19 @@ export function ProductList({ devices = [], compact = false, initialSeries = 'Al
       )}
 
       <StaggerList className="stock-grid">
-        {filtered.slice(0, compact ? 4 : undefined).map(device => (
-          <StaggerItem key={device.id}>
-            <ProductCard device={device} compact={compact} />
-          </StaggerItem>
-        ))}
+        {filtered.slice(0, compact ? 4 : undefined).map(device => {
+          const key = `${device.model}|${device.storage_capacity}`
+          return (
+            <StaggerItem key={device.id}>
+              <ProductCard
+                device={device}
+                compact={compact}
+                qty={selected[key] || 0}
+                onSetQty={setQty}
+              />
+            </StaggerItem>
+          )
+        })}
       </StaggerList>
 
       {filtered.length === 0 && (
@@ -59,10 +70,6 @@ export function ProductList({ devices = [], compact = false, initialSeries = 'Al
           <strong>No matching models</strong>
           <button onClick={clearFilters}>Clear filters</button>
         </div>
-      )}
-
-      {!compact && (
-        <BulkEnquiry devices={filtered} selected={selected} onSet={setQty} />
       )}
     </div>
   )
