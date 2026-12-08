@@ -1,0 +1,159 @@
+import 'server-only'
+
+import { sanityClient } from '@/lib/sanity/client'
+import { readMultipleDocuments } from '@/lib/google/docs'
+
+// ---------------------------------------------------------------------------
+// Types
+// ---------------------------------------------------------------------------
+
+interface ContentIdea {
+  _id: string
+  title: string
+  summary: string
+  searchIntent: string
+  primaryKeyword: string
+  secondaryKeywords: string[]
+  targetAudience: string
+  sourceDocumentIds: string[]
+}
+
+interface ArticleOutlineItem {
+  style: string
+  text: string
+}
+
+interface BriefResponse {
+  articleOutline: ArticleOutlineItem[]
+  aeoQuestions: string[]
+  secondaryKeywords: string[]
+  estimatedReadTimeMin: number
+}
+
+// ---------------------------------------------------------------------------
+// Helpers
+// ---------------------------------------------------------------------------
+
+async function callOpenAI(prompt: string, maxTokens = 2000): Promise<string> {
+  const apiKey = process.env.OPENAI_API_KEY
+  if (!apiKey) {
+    console.warn('[generateBrief] OPENAI_API_KEY is not set; skipping AI call.')
+    return ''
+  }
+
+  const response = await fetch('https://api.openai.com/v1/chat/completions', {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${apiKey}`,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({
+      model: 'gpt-4o-mini',
+      messages: [{ role: 'user', content: prompt }],
+      temperature: 0.7,
+      max_tokens: maxTokens,
+    }),
+  })
+
+  const data = (await response.json()) as {
+    choices?: Array<{ message?: { content?: string } }>
+  }
+  return data.choices?.[0]?.message?.content ?? ''
+}
+
+// ---------------------------------------------------------------------------
+// Exported function
+// ---------------------------------------------------------------------------
+
+/**
+ * Generates an article brief for a `contentIdea` document and patches it in
+ * Sanity with the outline, AEO questions, and secondary keywords.
+ *
+ * Throws if the contentIdea is not found.
+ */
+export async function generateBrief(ideaId: string): Promise<void> {
+  // 1. Fetch the contentIdea from Sanity
+  const idea = await sanityClient.fetch<ContentIdea | null>(
+    `*[_type == "contentIdea" && _id == $ideaId][0] {
+      _id,
+      title,
+      summary,
+      searchIntent,
+      primaryKeyword,
+      secondaryKeywords,
+      targetAudience,
+      sourceDocumentIds
+    }`,
+    { ideaId }
+  )
+
+  if (!idea) {
+    throw new Error(`ContentIdea not found: ${ideaId}`)
+  }
+
+  // 2. Load source documents if available
+  let sourceContent = ''
+  if ((idea.sourceDocumentIds ?? []).length > 0) {
+    try {
+      const docs = await readMultipleDocuments(idea.sourceDocumentIds)
+      sourceContent = docs.map((d) => d.content).join('\n\n')
+    } catch (err) {
+      console.warn('[generateBrief] Failed to load source documents; continuing without them.', err)
+    }
+  }
+
+  // 3. Build prompt
+  const truncatedSource = sourceContent.slice(0, 2000)
+
+  const prompt = `You are an editorial strategist for a B2B wholesale Samsung smartphone business targeting African importers and retailers.
+
+TOPIC: ${idea.title}
+SUMMARY: ${idea.summary}
+PRIMARY KEYWORD: ${idea.primaryKeyword}
+SEARCH INTENT: ${idea.searchIntent}
+TARGET AUDIENCE: ${idea.targetAudience}
+
+SOURCE MATERIAL:
+${truncatedSource}
+
+Generate a detailed article brief including:
+1. Article outline with H2 and H3 headings (5-7 sections)
+2. 5 AEO (Answer Engine Optimization) questions this article should answer
+3. 3-5 secondary keywords
+4. Estimated read time in minutes (based on a 400-600 word article)
+
+Return JSON with this exact shape:
+{
+  "articleOutline": [{"style": "h2", "text": "Section title"}, {"style": "h3", "text": "Subsection"}],
+  "aeoQuestions": ["question1", "question2", ...],
+  "secondaryKeywords": ["kw1", "kw2", ...],
+  "estimatedReadTimeMin": 5
+}
+
+Return ONLY the JSON object, no other text.`
+
+  // 4. Call OpenAI
+  const rawContent = await callOpenAI(prompt)
+  if (!rawContent) {
+    throw new Error('[generateBrief] Empty response from OpenAI.')
+  }
+
+  // 5. Parse response
+  let parsed: BriefResponse
+  try {
+    parsed = JSON.parse(rawContent) as BriefResponse
+  } catch (err) {
+    throw new Error(`[generateBrief] Failed to parse OpenAI response as JSON: ${String(err)}`)
+  }
+
+  // 6. Patch the Sanity contentIdea document
+  await sanityClient
+    .patch(ideaId)
+    .set({
+      articleOutline: parsed.articleOutline,
+      aeoQuestions: parsed.aeoQuestions,
+      secondaryKeywords: parsed.secondaryKeywords,
+      status: 'briefReady',
+    })
+    .commit()
+}

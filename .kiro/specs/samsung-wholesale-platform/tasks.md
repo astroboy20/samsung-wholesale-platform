@@ -220,7 +220,7 @@ The implementation language is **TypeScript** throughout — matching the existi
     - Return all enquiries with lead linkage; support filtering by status, search by reference or buyer name
     - _Requirements: 6.7_
 
-- [-] 14. Build Quotation Engine admin module
+- [x] 14. Build Quotation Engine admin module
   - [x] 14.1 Create `app/api/quotations/route.ts` — POST handler
     - Accept `lead_id`; SELECT lead + device lines; SELECT active `pricing_rules`
     - Apply tier discount calculation per design spec; INSERT `quotations`, `quotation_lines`, `quotation_versions[v1]`
@@ -333,74 +333,74 @@ The implementation language is **TypeScript** throughout — matching the existi
 
 > **Architecture**: Content ideas and published articles are stored in **Sanity CMS**. The content worker runs server-side, reads approved source documents from **Google Drive/Docs**, and also queries the live Supabase `devices` table so generated topics always reflect models currently in stock. It writes `contentIdea` and `blogPost` drafts to Sanity, runs quality checks, and auto-schedules 2 posts per week (Tuesday + Friday). Posts auto-publish after a 24-hour admin review window unless rejected. Admin only needs to intervene when quality checks fail. The public blog queries Sanity via GROQ. Sanity MCP is used only during development to inspect schemas and test content operations — the production worker uses the Sanity JS client directly. The existing Supabase `topics`, `articles`, and `content_review_results` tables in the migration remain but are unused by the content engine.
 
-- [-] 20. Set up Sanity CMS project and schemas
+- [x] 20. Set up Sanity CMS project and schemas
   - [x] 20.1 Scaffold a new Sanity project
     - Run `npm create sanity@latest` targeting the existing Next.js workspace root; choose the "Clean project with no predefined schemas" template; set dataset to `production`
     - Add `next-sanity` and `@sanity/client` to `package.json`; add `sanity` as a dev dependency for the Studio embed
     - Add a Studio route at `app/studio/[[...tool]]/page.tsx` using `'use client'` and `NextStudio`; this route must be excluded from the admin auth middleware
     - _Requirements: 9.10_
 
-  - [ ] 20.2 Create `sanity/schemaTypes/contentIdea.ts`
+  - [x] 20.2 Create `sanity/schemaTypes/contentIdea.ts`
     - Fields: `title` (string), `summary` (text), `searchIntent` (string), `targetAudience` (string), `primaryKeyword` (string), `secondaryKeywords` (array of strings), `aeoQuestions` (array of strings), `articleOutline` (array of block), `priorityScore` (number 0–25), `priorityScoreExplanation` (text), `sourceDocumentIds` (array of strings — Google Doc IDs), `researchUrls` (array of url), `duplicateCheckKey` (string, unique), `status` (string enum: `new | selected | briefReady | draftCreated | rejected`)
     - _Requirements: 9.1, 9.2_
 
-  - [ ] 20.3 Create `sanity/schemaTypes/blogPost.ts`
+  - [x] 20.3 Create `sanity/schemaTypes/blogPost.ts`
     - Fields: `title` (string), `slug` (slug, required), `excerpt` (text), `body` (Portable Text / block array), `mainImage` (image with `alt` field), `category` (string), `primaryKeyword` (string), `secondaryKeywords` (array of strings), `metaTitle` (string), `metaDescription` (string), `faqs` (array of `{ question: string, answer: text }`), `sourceReferences` (array of `{ docId: string, url: url }`), `editorialStatus` (string enum: `draft | inReview | approved | published | rejected`), `publishedAt` (datetime), `lastFactCheckedAt` (datetime)
     - _Requirements: 9.4, 9.5, 9.8_
 
-  - [ ] 20.4 Register both schema types in `sanity/schemaTypes/index.ts` and verify they appear correctly in the Sanity Studio at `/studio`
+  - [x] 20.4 Register both schema types in `sanity/schemaTypes/index.ts` and verify they appear correctly in the Sanity Studio at `/studio`
     - _Requirements: 9.10_
 
-- [ ] 21. Create Sanity and Google API client libraries
-  - [ ] 21.1 Create `lib/sanity/client.ts`
+- [x] 21. Create Sanity and Google API client libraries
+  - [x] 21.1 Create `lib/sanity/client.ts`
     - Export a write-enabled `sanityClient` using `NEXT_PUBLIC_SANITY_PROJECT_ID`, `NEXT_PUBLIC_SANITY_DATASET`, `NEXT_PUBLIC_SANITY_API_VERSION`, and `SANITY_API_TOKEN`; set `useCdn: false`
     - Export a separate read-only `sanityReadClient` with `useCdn: true` for public blog page queries
     - Mark the write client as server-only (add `import 'server-only'` guard); never import it into client components
     - _Requirements: 9.4, 15.5_
 
-  - [ ] 21.2 Create `lib/sanity/queries.ts`
+  - [x] 21.2 Create `lib/sanity/queries.ts`
     - Export `BLOG_LIST_QUERY`: GROQ query returning `_id`, `title`, `slug.current`, `excerpt`, `mainImage`, `category`, `publishedAt`, `metaTitle`, `metaDescription` for all `blogPost` documents where `editorialStatus == "published"` ordered by `publishedAt desc`
     - Export `BLOG_POST_QUERY`: GROQ query fetching a single `blogPost` by `slug.current` where `editorialStatus == "published"`, returning all fields including `body`, `faqs`, and `sourceReferences`
     - Export `CONTENT_IDEAS_QUERY`: GROQ query returning all `contentIdea` documents ordered by `priorityScore desc`
     - _Requirements: 4.1, 4.5, 9.10_
 
-  - [ ] 21.3 Create `lib/google/auth.ts`
+  - [x] 21.3 Create `lib/google/auth.ts`
     - Export a `getGoogleAuthClient()` function that creates an OAuth2 client using `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, and `GOOGLE_REFRESH_TOKEN`; set credentials and return the client
     - This module is server-only; never expose OAuth credentials to the browser
     - _Requirements: 9.4, 15.5_
 
-  - [ ] 21.4 Create `lib/google/drive.ts`
+  - [x] 21.4 Create `lib/google/drive.ts`
     - Export `listSourceDocuments(folderId: string)`: lists all Google Docs files in the given folder using the Drive API v3; returns `{ id, name, modifiedTime }[]`
     - Export `listSubfolderDocuments(parentFolderId: string)`: recursively lists docs across the six standard subfolders (`01 - Product Knowledge`, `02 - Wholesale Business`, `03 - Customer Questions`, `04 - Research Sources`, `05 - Editorial Briefs`, `06 - Published References`)
     - Use `GOOGLE_SOURCE_FOLDER_ID` as the root folder ID
     - _Requirements: 9.1, 9.4_
 
-  - [ ] 21.5 Create `lib/google/docs.ts`
+  - [x] 21.5 Create `lib/google/docs.ts`
     - Export `readDocument(docId: string): Promise<string>`: fetches the full text content of a Google Doc using the Docs API v1 `documents.get` endpoint; strips formatting markup and returns plain text
     - Export `readMultipleDocuments(docIds: string[]): Promise<{ id: string; name: string; content: string }[]>`: reads up to 10 documents in parallel, skipping any that fail to load
     - _Requirements: 9.4_
 
-  - [ ] 21.6 Add all required environment variables to `.env.local.example`
+  - [x] 21.6 Add all required environment variables to `.env.local.example`
     - `NEXT_PUBLIC_SANITY_PROJECT_ID`, `NEXT_PUBLIC_SANITY_DATASET`, `NEXT_PUBLIC_SANITY_API_VERSION`, `SANITY_API_TOKEN`
     - `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_REFRESH_TOKEN`, `GOOGLE_SOURCE_FOLDER_ID`
     - `CONTENT_JOB_SECRET` (long random secret for protecting the weekly job endpoint)
     - `NEXT_PUBLIC_SANITY_STUDIO_URL` (URL where the Studio is embedded, e.g. `/studio`)
     - _Requirements: 15.5_
 
-- [ ] 22. Implement the content intelligence library
-  - [ ] 22.1 Create `lib/content/score-topics.ts`
+- [x] 22. Implement the content intelligence library
+  - [x] 22.1 Create `lib/content/score-topics.ts`
     - Export `scoreTopic(candidate: TopicCandidate, existingTitles: string[]): ScoredTopic`
     - Score five criteria each 0–5: `businessRelevance` (useful to wholesale buyers), `searchIntent` (answers a clear buying decision), `evidenceQuality` (claims supported by source docs), `originality` (meaningfully different from `existingTitles`), `practicalUsefulness` (actionable comparisons or guidance)
     - Compute `score = sum of five criteria` (max 25); set `is_duplicate = true` if Levenshtein similarity > 0.85 to any existing title
     - Return full `scoreBreakdown` alongside the total score
     - _Requirements: 9.2_
 
-  - [ ] 22.2 Create `lib/content/deduplicate.ts`
+  - [x] 22.2 Create `lib/content/deduplicate.ts`
     - Export `checkDuplicate(keyword: string, existingTitles: string[]): boolean`
     - Query Sanity for all published and scheduled `blogPost` titles; compare using normalised string similarity; return `true` if similarity > 0.85 to any existing title
     - _Requirements: 9.3_
 
-  - [ ] 22.3 Create `lib/content/discover-topics.ts`
+  - [x] 22.3 Create `lib/content/discover-topics.ts`
     - Export `runWeeklyContentDiscovery(): Promise<DiscoveryResult>`
     - Steps:
       1. Call `listSubfolderDocuments()` and `readMultipleDocuments()` to load all source docs from Google Drive
@@ -415,13 +415,13 @@ The implementation language is **TypeScript** throughout — matching the existi
     - Log progress and errors; never throw — return partial results if some steps fail
     - _Requirements: 9.1, 9.2, 9.3, 9.4_
 
-  - [ ] 22.4 Create `lib/content/generate-brief.ts`
+  - [x] 22.4 Create `lib/content/generate-brief.ts`
     - Export `generateBrief(ideaId: string): Promise<void>`
     - Fetch the `contentIdea` from Sanity by `_id`; read its `sourceDocumentIds` from Google Docs; call the AI provider to produce: article outline (H2/H3 structure), AEO questions, primary and secondary keywords, estimated read time
     - PATCH the Sanity `contentIdea` document with the generated outline and set `status: 'briefReady'`
     - _Requirements: 9.4_
 
-  - [ ] 22.5 Create `lib/content/generate-article.ts`
+  - [x] 22.5 Create `lib/content/generate-article.ts`
     - Export `generateArticle(ideaId: string): Promise<string>` — returns the new Sanity `blogPost` document `_id`
     - Fetch the `contentIdea` brief from Sanity; read all referenced Google Docs source content; query Supabase for current stock of any devices mentioned in the topic (model, grade, quantity, price) to include accurate availability context in the generated content
     - Call the AI provider to generate: `title`, Portable Text `body` (structured sections with H2/H3 headings, paragraphs, internal links to relevant catalogue pages on the site), `excerpt`, `metaTitle`, `metaDescription`, `faqs`, estimated read time
@@ -429,7 +429,7 @@ The implementation language is **TypeScript** throughout — matching the existi
     - Create a `blogPost` document in Sanity with `editorialStatus: 'draft'`; update the `contentIdea` with `status: 'draftCreated'` and a reference to the new post
     - _Requirements: 9.4_
 
-  - [ ] 22.6 Create `lib/content/quality-checks.ts`
+  - [x] 22.6 Create `lib/content/quality-checks.ts`
     - Export `runQualityChecks(post: SanityBlogPost): QualityCheckResult`
     - Run all 8 checks against the Portable Text body:
       1. Word count >= 400
@@ -445,15 +445,15 @@ The implementation language is **TypeScript** throughout — matching the existi
     - If all 8 pass: set `editorialStatus: 'approved'` (not yet published — still requires a human to set `published`)
     - _Requirements: 9.5, 9.6, 9.7_
 
-- [ ] 23. Create the weekly content job endpoint and auto-publisher
-  - [ ] 23.1 Create `app/api/content-jobs/weekly/route.ts` — POST handler
+- [x] 23. Create the weekly content job endpoint and auto-publisher
+  - [x] 23.1 Create `app/api/content-jobs/weekly/route.ts` — POST handler
     - Verify `x-content-job-secret` header matches `CONTENT_JOB_SECRET`; return HTTP 401 if invalid or missing
     - Call `runWeeklyContentDiscovery()`; log the result to the Supabase `workflow_runs` table (workflow name `content-discovery`) with status `Completed` or `Failed`
     - Return `{ ok: true, result }` on success; `{ ok: false, error }` with HTTP 500 on failure
     - Register the cron schedule for Monday 05:00 WAT in the Supabase `workflows` table with `cron_expression = '0 4 * * 1'` (UTC)
     - _Requirements: 9.1, 13.1_
 
-  - [ ] 23.2 Create `app/api/content-jobs/publish/route.ts` — POST handler (auto-publisher)
+  - [x] 23.2 Create `app/api/content-jobs/publish/route.ts` — POST handler (auto-publisher)
     - Verify `x-content-job-secret` header; query Sanity for all `blogPost` documents where `editorialStatus == 'approved'` and `scheduledPublishAt <= now()`
     - For each: check that at least 24 hours have elapsed since `_updatedAt` (the admin review window); if yes, PATCH the Sanity document to `editorialStatus: 'published'` and set `publishedAt: now()`; call `revalidatePath('/blog')` and `revalidatePath('/blog/[slug]')` via `NEXT_REVALIDATION_SECRET`
     - If the post was manually set to `editorialStatus: 'rejected'` within the 24h window, skip it
@@ -461,7 +461,7 @@ The implementation language is **TypeScript** throughout — matching the existi
     - Register with `cron_expression = '0 8 * * 2,5'` (Tuesday and Friday 09:00 WAT / 08:00 UTC)
     - _Requirements: 9.8, 13.1_
 
-- [ ] 24. Create the manual article generation endpoint (admin override)
+- [x] 24. Create the manual article generation endpoint (admin override)
   - Create `app/api/content-jobs/generate/route.ts` — POST handler
     - This is for cases where an admin wants to manually promote a specific `contentIdea` to an article outside the weekly cycle (e.g. a timely topic that shouldn't wait)
     - Require Admin auth (verify Supabase session); validate `{ ideaId: string }` body with Zod
@@ -470,8 +470,8 @@ The implementation language is **TypeScript** throughout — matching the existi
     - Log to Supabase `workflow_runs` as workflow `content-generation`; return the new Sanity `blogPost` `_id`
     - _Requirements: 9.4, 9.5, 9.6_
 
-- [ ] 25. Update public blog pages to query Sanity
-  - [ ] 25.1 Update `app/blog/page.tsx`
+- [-] 25. Update public blog pages to query Sanity
+  - [-] 25.1 Update `app/blog/page.tsx`
     - Replace the Supabase query with `sanityReadClient.fetch(BLOG_LIST_QUERY)`; use `revalidate: 600` (10-minute ISR)
     - Pass results to `BlogPage` as `articles` prop; map Sanity fields (`slug.current` → `slug`, Portable Text image → `featured_image_url`) to match the existing `BlogPage` prop interface
     - _Requirements: 4.1, 9.8_
