@@ -470,18 +470,18 @@ The implementation language is **TypeScript** throughout — matching the existi
     - Log to Supabase `workflow_runs` as workflow `content-generation`; return the new Sanity `blogPost` `_id`
     - _Requirements: 9.4, 9.5, 9.6_
 
-- [-] 25. Update public blog pages to query Sanity
-  - [-] 25.1 Update `app/blog/page.tsx`
+- [x] 25. Update public blog pages to query Sanity
+  - [x] 25.1 Update `app/blog/page.tsx`
     - Replace the Supabase query with `sanityReadClient.fetch(BLOG_LIST_QUERY)`; use `revalidate: 600` (10-minute ISR)
     - Pass results to `BlogPage` as `articles` prop; map Sanity fields (`slug.current` → `slug`, Portable Text image → `featured_image_url`) to match the existing `BlogPage` prop interface
     - _Requirements: 4.1, 9.8_
 
-  - [ ] 25.2 Update `app/blog/[slug]/page.tsx`
+  - [x] 25.2 Update `app/blog/[slug]/page.tsx`
     - Replace the Supabase query with `sanityReadClient.fetch(BLOG_POST_QUERY, { slug })`; return 404 if `editorialStatus !== 'published'` or document not found
     - Render `body` using `@portabletext/react`; include JSON-LD Article structured data with `faqs` mapped to FAQPage schema if `faqs.length > 0`
     - _Requirements: 4.5, 9.8_
 
-  - [ ] 25.3 Update `app/sitemap.xml/route.ts`
+  - [x] 25.3 Update `app/sitemap.xml/route.ts`
     - Replace the Supabase articles query with `sanityReadClient.fetch(BLOG_LIST_QUERY)` to get published post slugs; keep all static public page entries unchanged
     - _Requirements: 4.4, 10.5_
 

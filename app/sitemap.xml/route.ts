@@ -1,5 +1,7 @@
 import { NextResponse } from 'next/server'
-import { createServerClient } from '@/lib/supabase/server'
+import { sanityReadClient } from '@/lib/sanity/client'
+import { BLOG_LIST_QUERY } from '@/lib/sanity/queries'
+import type { SanityBlogListItem } from '@/lib/sanity/types'
 
 export const dynamic = 'force-dynamic'
 
@@ -32,23 +34,20 @@ function urlEntry(
 }
 
 export async function GET() {
-  const supabase = await createServerClient()
   const now = new Date().toISOString().split('T')[0]
 
-  // Fetch all published articles for their slugs and last-modified dates
-  const { data: articles } = await supabase
-    .from('articles')
-    .select('slug, published_at, updated_at')
-    .eq('status', 'Published')
-    .order('published_at', { ascending: false })
+  // Fetch published post slugs and dates from Sanity
+  const posts: SanityBlogListItem[] = await sanityReadClient.fetch(
+    BLOG_LIST_QUERY
+  )
 
   const staticEntries = STATIC_PAGES.map(p =>
     urlEntry(`${BASE_URL}${p.path}`, now, p.changefreq, p.priority)
   )
 
-  const articleEntries = (articles ?? []).map(a => {
-    const lastmod = (a.updated_at ?? a.published_at ?? now).split('T')[0]
-    return urlEntry(`${BASE_URL}/blog/${a.slug}`, lastmod, 'weekly', '0.7')
+  const articleEntries = (posts ?? []).map(post => {
+    const lastmod = (post.publishedAt ?? now).split('T')[0]
+    return urlEntry(`${BASE_URL}/blog/${post.slug}`, lastmod, 'weekly', '0.7')
   })
 
   const xml = `<?xml version="1.0" encoding="UTF-8"?>

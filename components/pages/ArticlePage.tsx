@@ -3,6 +3,7 @@
 import Link from 'next/link'
 import { ArrowLeft, ArrowRight } from 'lucide-react'
 import { motion } from 'framer-motion'
+import { PortableText } from '@portabletext/react'
 import { PageTransition, FadeUp, StaggerList, StaggerItem } from '@/components/motion'
 import { Photo } from '@/components/ui/Photo'
 import { SectionHeading } from '@/components/site/SectionHeading'
@@ -48,9 +49,14 @@ function ArticleCard({ article }: { article: Article }) {
 export function ArticlePage({
   article,
   related,
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  portableTextBody,
 }: {
   article: Article
   related: Article[]
+  // Portable Text block array from Sanity; when provided it takes precedence
+  // over article.body_md (which may be an empty string for Sanity-sourced posts)
+  portableTextBody?: any[] | null
 }) {
   const readLabel = article.estimated_read_time_min
     ? `${article.estimated_read_time_min} min read`
@@ -82,10 +88,13 @@ export function ArticlePage({
           )}
 
           <div className="article-reading-layout">
-            <div
-              className="article-content prose"
-              dangerouslySetInnerHTML={{ __html: article.body_md }}
-            />
+            <div className="article-content prose">
+              {portableTextBody && portableTextBody.length > 0 ? (
+                <PortableText value={portableTextBody} />
+              ) : (
+                <div dangerouslySetInnerHTML={{ __html: article.body_md }} />
+              )}
+            </div>
           </div>
         </FadeUp>
 
