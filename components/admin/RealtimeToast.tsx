@@ -72,6 +72,17 @@ export default function RealtimeToast() {
           }
         }
       )
+      .on(
+        'broadcast',
+        { event: 'quality_failed' },
+        (payload) => {
+          const { title } = (payload as { payload?: { title?: string } }).payload ?? {}
+          toast(
+            `Content needs attention — "${title ?? 'An article'}" failed quality checks`,
+            { duration: 2800, icon: '⚠️' }
+          )
+        }
+      )
       .subscribe()
 
     return () => {

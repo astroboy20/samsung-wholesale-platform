@@ -485,8 +485,8 @@ The implementation language is **TypeScript** throughout — matching the existi
     - Replace the Supabase articles query with `sanityReadClient.fetch(BLOG_LIST_QUERY)` to get published post slugs; keep all static public page entries unchanged
     - _Requirements: 4.4, 10.5_
 
-- [ ] 26. Build the Admin Content Studio UI
-  - [ ] 26.1 Create `components/admin/ContentStudio.tsx`
+- [x] 26. Build the Admin Content Studio UI
+  - [x] 26.1 Create `components/admin/ContentStudio.tsx`
     - Fetch data from `GET /api/content/ideas` and `GET /api/content/articles`
     - Pipeline view with status columns:
       - **Needs Attention** (`inReview`) — quality checks failed; admin must review and either reject or manually fix and re-submit
@@ -499,26 +499,26 @@ The implementation language is **TypeScript** throughout — matching the existi
     - Display next scheduled run time (next Monday 05:00 WAT) in the header
     - _Requirements: 9.10_
 
-  - [ ] 26.2 Create `app/api/content/ideas/route.ts` — GET handler
+  - [x] 26.2 Create `app/api/content/ideas/route.ts` — GET handler
     - Require Admin auth; fetch all `contentIdea` documents from Sanity via the write client; support optional `?status=` filter; return JSON array
     - _Requirements: 9.1, 9.10_
 
-  - [ ] 26.3 Create `app/api/content/articles/route.ts` — GET handler
+  - [x] 26.3 Create `app/api/content/articles/route.ts` — GET handler
     - Require Admin auth; fetch all `blogPost` documents from Sanity (including drafts — use write client); support optional `?status=` filter and pagination
     - _Requirements: 9.10_
 
-  - [ ] 26.4 Create `app/api/content/articles/[id]/route.ts` — PATCH handler
+  - [x] 26.4 Create `app/api/content/articles/[id]/route.ts` — PATCH handler
     - Require Admin auth; validate `{ editorialStatus: string }` body with Zod against allowed enum values; PATCH the Sanity document via the write client; write a Supabase `audit_logs` entry
     - _Requirements: 9.6, 9.10, 14.5_
 
-- [ ] 27. Checkpoint — Verify content engine
+- [x] 27. Checkpoint — Verify content engine
   - Trigger the weekly discovery job manually from the Content Studio; verify it reads Google Drive docs and live Supabase inventory, proposes topics, and creates 2 `contentIdea` + `blogPost` documents in Sanity with `editorialStatus: 'approved'` and correct `scheduledPublishAt` timestamps (Tuesday and Friday); verify the auto-publisher job runs at the scheduled time and publishes both posts; confirm published articles appear on the public `/blog` page within the ISR window and the sitemap includes their slugs; confirm that an article with failing quality checks appears in the **Needs Attention** column and triggers a Realtime notification in the admin dashboard. Ask the user if any questions arise.
 
 ---
 
 ### Phase 6 — Automation & Background Jobs
 
-- [ ] 28. Implement the Stock Sync Edge Function
+- [x] 28. Implement the Stock Sync Edge Function
   - Create `supabase/functions/stock-sync/index.ts`
   - For each device: if `quantity_available == 0` → `status = 'Out of Stock'`; if `0 < quantity_available <= low_stock_threshold` → `status = 'Low Stock'`; otherwise → `status = 'Active'`
   - Broadcast a `stock_updated` event on the `public-catalogue` Realtime channel
@@ -526,62 +526,62 @@ The implementation language is **TypeScript** throughout — matching the existi
   - Register as `stock-sync` with `cron_expression = '* * * * *'` (every 60 seconds)
   - _Requirements: 1.3, 2.6_
 
-- [ ] 29. Implement the Enquiry Confirmation email job
+- [x] 29. Implement the Enquiry Confirmation email job
   - Create `supabase/functions/enquiry-confirmation/index.ts`
   - Dequeue from pgmq on `enquiries INSERT` event; call Resend with the enquiry reference and device lines summary; mark job complete
   - Implement the contact form confirmation email in the same function (separate queue)
   - Register as `enquiry-confirmation` event-driven workflow
   - _Requirements: 3.4, 5.3_
 
-- [ ] 30. Implement the Lead Scoring job
+- [x] 30. Implement the Lead Scoring job
   - Create `supabase/functions/lead-score/index.ts`
   - Dequeue on `leads INSERT/UPDATE`; compute score from configurable criteria (enquiry quantity, country, business type); clamp to [1, 100]; UPDATE `leads.score` and `score_breakdown`
   - Register as `lead-score` event-driven workflow
   - _Requirements: 6.3_
 
-- [ ] 31. Implement the Follow-up Emailer Edge Function
+- [x] 31. Implement the Follow-up Emailer Edge Function
   - Create `supabase/functions/follow-up-emailer/index.ts`
   - SELECT `follow_up_sequences` WHERE `status = 'Pending'` AND `next_send_at <= now()` AND lead status is `Nurturing`
   - For each sequence: call Resend with the configured step email; UPDATE `step_number`, `next_send_at` for the next step; mark `Completed` when all steps are done
   - Register as `follow-up-emailer` with `cron_expression = '0 8 * * *'`
   - _Requirements: 6.5_
 
-- [ ] 32. Implement Quotation Expiry, PDF Generator, and Dispatch Email jobs
-  - [ ] 32.1 Create `supabase/functions/quotation-expiry/index.ts`
+- [x] 32. Implement Quotation Expiry, PDF Generator, and Dispatch Email jobs
+  - [x] 32.1 Create `supabase/functions/quotation-expiry/index.ts`
     - SELECT quotations WHERE `validity_expires_at < now()` AND status not in ('Expired', 'Accepted', 'Cancelled'); UPDATE each to `status = 'Expired'`; emit Admin notification via Realtime
     - Register with `cron_expression = '30 7 * * *'`
     - _Requirements: 7.6_
 
-  - [ ] 32.2 Create `supabase/functions/pdf-generator/index.ts`
+  - [x] 32.2 Create `supabase/functions/pdf-generator/index.ts`
     - SELECT quotation + lines + lead + pricing rules; render PDF using `@react-pdf/renderer`; upload to `quotation-pdfs` bucket; UPDATE `quotations.pdf_url`
     - _Requirements: 7.5_
 
-  - [ ] 32.3 Create `supabase/functions/dispatch-emailer/index.ts`
+  - [x] 32.3 Create `supabase/functions/dispatch-emailer/index.ts`
     - Dequeue on dispatch event; call Resend with tracking reference and order summary; mark job complete
     - _Requirements: 8.4_
 
-- [ ] 33. Implement Sitemap Rebuild and Analytics Aggregate jobs
-  - [ ] 33.1 Create `app/api/webhooks/sanity/route.ts` — POST handler for Sanity webhooks
+- [x] 33. Implement Sitemap Rebuild and Analytics Aggregate jobs
+  - [x] 33.1 Create `app/api/webhooks/sanity/route.ts` — POST handler for Sanity webhooks
     - Validate the `sanity-webhook-secret` header against `SANITY_WEBHOOK_SECRET`; return HTTP 401 if invalid
     - On `blogPost` document events where `editorialStatus == 'published'` or `editorialStatus == 'draft'` (unpublish): call `revalidatePath('/blog')`, `revalidatePath('/blog/[slug]')`, and `revalidatePath('/sitemap.xml')` via `NEXT_REVALIDATION_SECRET`
     - Write a `workflow_runs` row for workflow `sitemap-rebuild` with status `Completed` or `Failed`
     - _Requirements: 4.4, 10.5_
 
-  - [ ] 33.2 Create `supabase/functions/analytics-aggregate/index.ts`
+  - [x] 33.2 Create `supabase/functions/analytics-aggregate/index.ts`
     - Pull daily enquiry counts from the `enquiries` table; pull GSC data via the GSC API; write aggregate results to a dedicated `analytics_daily` table or JSON blob in `site-assets`
     - Register with `cron_expression = '0 1 * * *'`
     - _Requirements: 16.1, 16.4_
 
-- [ ] 34. Implement the Automation Centre admin module
-  - [ ] 34.1 Create `app/api/automation/workflows/route.ts` — GET handler
+- [-] 34. Implement the Automation Centre admin module
+  - [x] 34.1 Create `app/api/automation/workflows/route.ts` — GET handler
     - Return all `workflows` rows with `last_run_at`, `last_run_duration_ms`, and the most recent `workflow_runs` status
     - _Requirements: 13.1_
 
-  - [ ] 34.2 Create `app/api/automation/workflows/[id]/trigger/route.ts` — POST handler
+  - [x] 34.2 Create `app/api/automation/workflows/[id]/trigger/route.ts` — POST handler
     - Require `Super Admin` or `Editor` role; invoke the corresponding Edge Function; INSERT a `workflow_runs` row with `trigger_source = 'manual'`
     - _Requirements: 13.3_
 
-  - [ ] 34.3 Create `app/api/automation/emergency-stop/route.ts` — POST handler
+  - [x] 34.3 Create `app/api/automation/emergency-stop/route.ts` — POST handler
     - Require `Super Admin` role and an `{ confirm: true }` body field
     - UPDATE all `workflows.is_paused = true`; INSERT a `workflow_runs` row for each paused workflow; write audit log
     - _Requirements: 13.4, 13.5_

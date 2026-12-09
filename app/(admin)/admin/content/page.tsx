@@ -1,15 +1,12 @@
-import SectionPlaceholder from '@/components/admin/SectionPlaceholder'
+import ContentStudio from '@/components/admin/ContentStudio'
 
 /**
- * Content studio page — Server Component.
- * Full implementation: task 20 (ContentStudio + content API).
+ * Content studio page — Server Component shell.
+ * Renders the ContentStudio Client Component which manages the full
+ * content pipeline view against the Sanity and content-jobs APIs.
+ *
  * Requirements: 9.10
  */
-export default async function ContentPage() {
-  return (
-    <SectionPlaceholder
-      title="Content studio"
-      description="Autonomous content production, review and publishing."
-    />
-  )
+export default function ContentPage() {
+  return <ContentStudio />
 }

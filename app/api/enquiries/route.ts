@@ -296,7 +296,27 @@ export async function POST(request: NextRequest) {
   }
 
   // ------------------------------------------------------------------
-  // 4. Return the reference
+  // 4. Enqueue lead score recalculation via pgmq
+  //    Triggered on every lead INSERT or UPDATE so the score always
+  //    reflects the latest enquiry_count, country, and business_name.
+  //    The lead-score Edge Function dequeues from this queue.
+  // ------------------------------------------------------------------
+  const { error: scoreQueueError } = await supabase.rpc('pgmq_send', {
+    queue_name: 'lead-score',
+    msg: { lead_id: leadId },
+  })
+
+  if (scoreQueueError) {
+    // Non-fatal: the enquiry is saved and the score can be recalculated
+    // on the next enquiry submission or via a manual admin trigger.
+    console.warn(
+      '[POST /api/enquiries] lead-score pgmq enqueue warning (non-fatal):',
+      scoreQueueError.message
+    )
+  }
+
+  // ------------------------------------------------------------------
+  // 5. Return the reference
   // ------------------------------------------------------------------
   return NextResponse.json(
     { reference: enquiry.reference },
