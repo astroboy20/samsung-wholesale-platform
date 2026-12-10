@@ -1,15 +1,14 @@
-import SectionPlaceholder from '@/components/admin/SectionPlaceholder'
+import SEOCentre from '@/components/admin/SEOCentre'
 
 /**
- * SEO centre page — Server Component.
- * Full implementation: task 10 (SEO Centre module + GSC integration).
- * Requirements: 10.1–10.5
+ * SEO Centre admin page — Server Component shell.
+ *
+ * Data fetching is handled inside `SEOCentre` (a Client Component) via
+ * /api/analytics?type=seo and /api/seo/health so the panel can support
+ * interactive date range filtering without a full page reload.
+ *
+ * Requirements: 10.1–10.4
  */
-export default async function SeoPage() {
-  return (
-    <SectionPlaceholder
-      title="SEO & AEO"
-      description="Search health, topic coverage and content opportunities."
-    />
-  )
+export default function SeoPage() {
+  return <SEOCentre />
 }

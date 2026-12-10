@@ -572,7 +572,7 @@ The implementation language is **TypeScript** throughout — matching the existi
     - Register with `cron_expression = '0 1 * * *'`
     - _Requirements: 16.1, 16.4_
 
-- [-] 34. Implement the Automation Centre admin module
+- [x] 34. Implement the Automation Centre admin module
   - [x] 34.1 Create `app/api/automation/workflows/route.ts` — GET handler
     - Return all `workflows` rows with `last_run_at`, `last_run_duration_ms`, and the most recent `workflow_runs` status
     - _Requirements: 13.1_
@@ -586,46 +586,46 @@ The implementation language is **TypeScript** throughout — matching the existi
     - UPDATE all `workflows.is_paused = true`; INSERT a `workflow_runs` row for each paused workflow; write audit log
     - _Requirements: 13.4, 13.5_
 
-  - [ ] 34.4 Create `components/admin/AutomationRegistry.tsx`
+  - [x] 34.4 Create `components/admin/AutomationRegistry.tsx`
     - Workflow list with status badges, last run time, duration, and manual trigger buttons
     - Emergency Stop button with a confirmation modal; system health score (% successful runs last 30 days)
     - _Requirements: 13.1, 13.2, 13.3, 13.4, 13.7_
 
-- [ ] 35. Implement Workflow Run Cleanup and Worker Health Score
+- [x] 35. Implement Workflow Run Cleanup and Worker Health Score
   - Create `supabase/functions/workflow-run-cleanup/index.ts`
   - DELETE `workflow_runs` rows beyond the 500 most recent per workflow; register with `cron_expression = '0 3 * * 0'`
   - Create `app/api/automation/health/route.ts` — GET handler: query `workflow_runs` for the last 30 days; compute `(completed_count / total_count) * 100`; return as JSON
   - _Requirements: 13.6, 13.7_
 
-- [ ] 36. Checkpoint — Verify automation and background jobs
+- [-] 36. Checkpoint — Verify automation and background jobs
   - Trigger each Edge Function manually from the Automation Centre; confirm workflow_runs are recorded; verify Emergency Stop pauses all workflows; verify cleanup trims runs correctly. Ask the user if any questions arise.
 
 ---
 
 ### Phase 7 — MCP Integration Layer
 
-- [ ] 37. Implement MCP public endpoint
+- [x] 37. Implement MCP public endpoint
   - Create `app/api/mcp/public/route.ts`
   - Implement `list_devices`, `get_device`, `get_stock_levels` tools; validate inputs against Zod schemas derived from the tool definitions
   - Implement sliding window rate limiting (60 req/min/IP) using an in-memory counter backed by Supabase KV or a lightweight store; return HTTP 429 with `Retry-After` header when exceeded
   - Log every invocation to `mcp_tool_logs` (SHA-256 hash of input payload, outcome, http_status)
   - _Requirements: 12.1, 12.4, 12.5, 12.6_
 
-- [ ] 38. Implement MCP buyer endpoint
+- [x] 38. Implement MCP buyer endpoint
   - Create `app/api/mcp/buyer/route.ts`
   - Validate `Authorization: Bearer` header via `supabase.auth.getUser(token)`; return HTTP 401 if invalid
   - Implement `submit_enquiry`, `get_quotation_status`, `accept_quotation` tools with Zod validation
   - Log all invocations to `mcp_tool_logs`
   - _Requirements: 12.2, 12.4, 12.5_
 
-- [ ] 39. Implement MCP admin endpoint
+- [x] 39. Implement MCP admin endpoint
   - Create `app/api/mcp/admin/route.ts`
   - Validate bearer token for Admin role; return HTTP 403 if role is insufficient
   - Implement `update_inventory`, `update_lead_status`, `trigger_content_batch`, `get_analytics_summary` tools
   - Log all invocations to `mcp_tool_logs`; include `mcp_tool_logs` cleanup in the monthly job (delete rows older than 90 days)
   - _Requirements: 12.3, 12.4, 12.5_
 
-- [ ] 40. Build MCP admin monitoring panel
+- [x] 40. Build MCP admin monitoring panel
   - Create `components/admin/MCPRegistry.tsx`
   - Display recent `mcp_tool_logs` rows: tool name, identity, outcome, http_status, invoked_at
   - Show rate-limit hit counts; allow filtering by tool name and date range
@@ -635,36 +635,36 @@ The implementation language is **TypeScript** throughout — matching the existi
 
 ### Phase 8 — SEO Centre & Analytics Dashboard
 
-- [ ] 41. Build the SEO Centre admin module
-  - [ ] 41.1 Create `app/api/analytics/route.ts` — GET handler with GSC data
+- [x] 41. Build the SEO Centre admin module
+  - [x] 41.1 Create `app/api/analytics/route.ts` — GET handler with GSC data
     - Query the `analytics_daily` aggregate; query GSC API for impressions, clicks, average position, CTR for the requested date range
     - Identify topic gaps: keywords with impressions > threshold and no matching Published Article
     - _Requirements: 10.1, 10.2_
 
-  - [ ] 41.2 Implement per-article on-page SEO health check
+  - [x] 41.2 Implement per-article on-page SEO health check
     - Create `lib/seo-checks.ts` with five check functions: title tag length (10–60 chars), meta description present, H1 present, internal link count >= 1, all images have alt text
     - Compute `seo_health_score` as `passing_checks / 5`
     - _Requirements: 10.3_
 
-  - [ ] 41.3 Create `components/admin/SEOCentre.tsx` (or extend the existing `seo` route page)
+  - [x] 41.3 Create `components/admin/SEOCentre.tsx` (or extend the existing `seo` route page)
     - GSC metrics table filterable by date range
     - Topic gaps panel with "Create article" shortcut
     - Article health scores table with failing checks highlighted for below-threshold articles
     - _Requirements: 10.1–10.4_
 
-- [ ] 42. Build the Analytics Dashboard admin module
-  - [ ] 42.1 Create `components/admin/AnalyticsDashboard.tsx`
+- [x] 42. Build the Analytics Dashboard admin module
+  - [x] 42.1 Create `components/admin/AnalyticsDashboard.tsx`
     - Key metrics card: total enquiries, enquiry→quotation conversion rate, quotation→order conversion rate, total order value (NGN), avg order size (units), total published articles
     - Channel attribution breakdown sourced from GA4 data via GTM/GA4 API or GTM-exported BigQuery data
     - Time-series daily enquiry volume chart for the selected date range
     - _Requirements: 16.1, 16.2, 16.3_
 
-  - [ ] 42.2 Implement staleness indicator
+  - [x] 42.2 Implement staleness indicator
     - In `app/api/analytics/route.ts`, include `last_refreshed_at` in the response
     - In `AnalyticsDashboard`, if `last_refreshed_at < now() - 24h`, show a staleness banner with a "Refresh now" button that calls `POST /api/analytics/refresh`
     - _Requirements: 16.5_
 
-  - [ ] 42.3 Add per-article content performance metrics
+  - [x] 42.3 Add per-article content performance metrics
     - In the Content Studio and SEO Centre, fetch and display organic impressions, clicks, and average position per article from the GSC aggregate data
     - _Requirements: 16.4_
 

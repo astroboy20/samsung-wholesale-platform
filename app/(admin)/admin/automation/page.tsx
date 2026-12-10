@@ -1,15 +1,10 @@
-import SectionPlaceholder from '@/components/admin/SectionPlaceholder'
+import AutomationRegistry from '@/components/admin/AutomationRegistry'
 
 /**
  * Automation centre page — Server Component.
- * Full implementation: task 34 (AutomationRegistry + workflows API).
+ * Renders the AutomationRegistry client component.
  * Requirements: 13.1–13.7
  */
-export default async function AutomationPage() {
-  return (
-    <SectionPlaceholder
-      title="Automation centre"
-      description="Monitor and control the workflows that run the business."
-    />
-  )
+export default function AutomationPage() {
+  return <AutomationRegistry />
 }

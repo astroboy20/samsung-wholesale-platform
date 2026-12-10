@@ -1,15 +1,11 @@
-import SectionPlaceholder from '@/components/admin/SectionPlaceholder'
+import MCPRegistry from '@/components/admin/MCPRegistry'
 
 /**
  * MCP integrations page — Server Component.
- * Full implementation: MCP layer tasks (public, buyer, and admin MCP tools).
- * Requirements: 12.1–12.6
+ * Renders the MCPRegistry client component which displays recent
+ * mcp_tool_logs rows and rate-limit hit counts.
+ * Requirements: 12.5
  */
 export default async function McpPage() {
-  return (
-    <SectionPlaceholder
-      title="MCP integrations"
-      description="Approved tools, clients and secure access."
-    />
-  )
+  return <MCPRegistry />
 }

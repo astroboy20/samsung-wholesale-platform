@@ -33,6 +33,7 @@ import {
   AlertCircle,
   ChevronDown,
   ChevronUp,
+  TrendingUp,
 } from 'lucide-react'
 import { toast } from 'sonner'
 
@@ -68,6 +69,25 @@ interface BlogPost {
   scheduledPublishAt: string | null
   _createdAt: string
   qualityChecks: QualityCheck[] | null
+}
+
+// ---------------------------------------------------------------------------
+// Article performance type (for ContentStudio compact table)
+// ---------------------------------------------------------------------------
+
+interface ArticlePerformanceData {
+  articles: Array<{
+    _id: string
+    title: string
+    slug: string
+    primaryKeyword: string | null
+    publishedAt: string | null
+    total_impressions: number
+    total_clicks: number
+    avg_position: number | null
+  }>
+  dateRange: { startDate: string; endDate: string }
+  error?: string
 }
 
 // ---------------------------------------------------------------------------
@@ -547,6 +567,8 @@ export default function ContentStudio() {
   const [runningDiscovery, setRunningDiscovery] = useState(false)
   const [rejectingId, setRejectingId] = useState<string | null>(null)
   const [promotingId, setPromotingId] = useState<string | null>(null)
+  const [perfData, setPerfData] = useState<ArticlePerformanceData | null>(null)
+  const [perfExpanded, setPerfExpanded] = useState(false)
 
   // ---------------------------------------------------------------------------
   // Data fetching
@@ -575,9 +597,28 @@ export default function ContentStudio() {
     }
   }, [])
 
+  const fetchPerf = useCallback(async () => {
+    // Last 28 days default range
+    const end = new Date()
+    end.setDate(end.getDate() - 1)
+    const start = new Date()
+    start.setDate(start.getDate() - 28)
+    const startDate = start.toISOString().slice(0, 10)
+    const endDate = end.toISOString().slice(0, 10)
+    try {
+      const res = await fetch(`/api/analytics/content-performance?startDate=${startDate}&endDate=${endDate}`)
+      if (!res.ok) return
+      const data = await res.json() as ArticlePerformanceData
+      setPerfData(data)
+    } catch {
+      // Non-critical — silently ignore perf fetch errors in ContentStudio
+    }
+  }, [])
+
   useEffect(() => {
     fetchAll()
-  }, [fetchAll])
+    fetchPerf()
+  }, [fetchAll, fetchPerf])
 
   // ---------------------------------------------------------------------------
   // Actions
@@ -848,6 +889,122 @@ export default function ContentStudio() {
             <ArticleCard key={post._id} post={post} />
           ))}
         </PipelineColumn>
+      </div>
+
+      {/* ── Content Performance section ─────────────────────────────── */}
+      <div
+        style={{
+          border: '1px solid #e2e8f0',
+          borderRadius: 6,
+          overflow: 'hidden',
+          background: '#fff',
+        }}
+      >
+        {/* Collapsible header */}
+        <button
+          type="button"
+          onClick={() => setPerfExpanded((v) => !v)}
+          style={{
+            width: '100%',
+            display: 'flex',
+            alignItems: 'center',
+            gap: 8,
+            padding: '10px 14px',
+            background: '#f8fafc',
+            border: 'none',
+            borderBottom: perfExpanded ? '2px solid #22c55e' : 'none',
+            cursor: 'pointer',
+            textAlign: 'left',
+          }}
+        >
+          <span style={{ color: '#22c55e', display: 'flex' }}><TrendingUp size={14} /></span>
+          <div style={{ flex: 1 }}>
+            <div style={{ fontSize: 11, fontWeight: 700, color: '#1a2332' }}>Content Performance</div>
+            <div style={{ fontSize: 9, color: '#8994a2', marginTop: 1 }}>
+              {perfData && !perfData.error
+                ? `${perfData.articles.length} articles · organic impressions and clicks from GSC · last 28 days`
+                : 'GSC organic performance per article · last 28 days'}
+            </div>
+          </div>
+          <span style={{ color: '#8994a2', display: 'flex' }}>
+            {perfExpanded ? <ChevronUp size={13} /> : <ChevronDown size={13} />}
+          </span>
+        </button>
+
+        {perfExpanded && (
+          <div>
+            {!perfData && (
+              <div style={{ padding: '20px 16px', textAlign: 'center', color: '#8994a2', fontSize: 10 }}>
+                Loading performance data…
+              </div>
+            )}
+            {perfData?.error && (
+              <div style={{ padding: '20px 16px', textAlign: 'center', color: '#8994a2', fontSize: 10 }}>
+                GSC data not available. Configure GSC credentials to see per-article performance.
+              </div>
+            )}
+            {perfData && !perfData.error && perfData.articles.length === 0 && (
+              <div style={{ padding: '20px 16px', textAlign: 'center', color: '#8994a2', fontSize: 10 }}>
+                No published articles with GSC data found.
+              </div>
+            )}
+            {perfData && !perfData.error && perfData.articles.length > 0 && (
+              <div style={{ overflowX: 'auto' }}>
+                <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 10 }}>
+                  <thead>
+                    <tr>
+                      <th style={{ padding: '7px 10px', fontSize: 9, fontWeight: 700, color: '#8994a2', textAlign: 'left', background: '#f8fafc', whiteSpace: 'nowrap' }}>
+                        Article
+                      </th>
+                      <th style={{ padding: '7px 10px', fontSize: 9, fontWeight: 700, color: '#8994a2', textAlign: 'right', background: '#f8fafc', whiteSpace: 'nowrap' }}>
+                        Impressions
+                      </th>
+                      <th style={{ padding: '7px 10px', fontSize: 9, fontWeight: 700, color: '#8994a2', textAlign: 'right', background: '#f8fafc', whiteSpace: 'nowrap' }}>
+                        Clicks
+                      </th>
+                      <th style={{ padding: '7px 10px', fontSize: 9, fontWeight: 700, color: '#8994a2', textAlign: 'right', background: '#f8fafc', whiteSpace: 'nowrap' }}>
+                        Avg Position
+                      </th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {perfData.articles.map((article) => (
+                      <tr key={article._id} style={{ background: '#fff' }}>
+                        <td style={{ padding: '8px 10px', fontSize: 10, color: '#1a2332', borderBottom: '1px solid #f1f5f9', maxWidth: 320 }}>
+                          <span
+                            style={{
+                              fontWeight: 600,
+                              overflow: 'hidden',
+                              textOverflow: 'ellipsis',
+                              whiteSpace: 'nowrap',
+                              display: 'block',
+                              maxWidth: 300,
+                            }}
+                            title={article.title}
+                          >
+                            {article.title}
+                          </span>
+                          {article.primaryKeyword && (
+                            <span style={{ fontSize: 9, color: '#8994a2' }}>🔑 {article.primaryKeyword}</span>
+                          )}
+                        </td>
+                        <td style={{ padding: '8px 10px', fontSize: 10, color: '#1a2332', borderBottom: '1px solid #f1f5f9', textAlign: 'right', fontVariantNumeric: 'tabular-nums' }}>
+                          {article.total_impressions > 0 ? article.total_impressions.toLocaleString() : <span style={{ color: '#c4cdd6' }}>—</span>}
+                        </td>
+                        <td style={{ padding: '8px 10px', fontSize: 10, color: '#1a2332', borderBottom: '1px solid #f1f5f9', textAlign: 'right', fontVariantNumeric: 'tabular-nums' }}>
+                          {article.total_clicks > 0 ? article.total_clicks.toLocaleString() : <span style={{ color: '#c4cdd6' }}>—</span>}
+                        </td>
+                        <td style={{ padding: '8px 10px', fontSize: 10, color: '#1a2332', borderBottom: '1px solid #f1f5f9', textAlign: 'right', fontVariantNumeric: 'tabular-nums' }}>
+                          {article.avg_position != null ? article.avg_position.toFixed(1) : <span style={{ color: '#c4cdd6' }}>—</span>}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </div>
+        )}
       </div>
     </div>
   )
