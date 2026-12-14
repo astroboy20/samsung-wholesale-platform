@@ -377,10 +377,7 @@ export default function BatchIntakeForm() {
           <div className="data-table">
             <div
               className="data-row data-head"
-              style={{
-                gridTemplateColumns:
-                  '1.4fr 1fr 1fr .7fr 70px 90px 32px',
-              }}
+              style={{ gridTemplateColumns: '2fr 1fr 1fr 0.7fr 0.7fr 1fr 32px' }}
             >
               <span>MODEL</span>
               <span>STORAGE</span>
@@ -395,12 +392,7 @@ export default function BatchIntakeForm() {
               <div
                 key={idx}
                 className="data-row"
-                style={{
-                  gridTemplateColumns:
-                    '1.4fr 1fr 1fr .7fr 70px 90px 32px',
-                  minHeight: 52,
-                  alignItems: 'center',
-                }}
+                style={{ gridTemplateColumns: '2fr 1fr 1fr 0.7fr 0.7fr 1fr 32px', minHeight: 56, alignItems: 'center' }}
               >
                 {/* Model */}
                 <span>
@@ -415,7 +407,7 @@ export default function BatchIntakeForm() {
                       border: '1px solid #d8dde5',
                       borderRadius: 3,
                       padding: '5px 7px',
-                      fontSize: 10,
+                      fontSize: 11,
                       color: '#162544',
                       background: 'white',
                       outline: 'none',
@@ -436,7 +428,7 @@ export default function BatchIntakeForm() {
                       border: '1px solid #d8dde5',
                       borderRadius: 3,
                       padding: '5px 7px',
-                      fontSize: 10,
+                      fontSize: 11,
                       color: '#162544',
                       background: 'white',
                       outline: 'none',
@@ -457,7 +449,7 @@ export default function BatchIntakeForm() {
                       border: '1px solid #d8dde5',
                       borderRadius: 3,
                       padding: '5px 7px',
-                      fontSize: 10,
+                      fontSize: 11,
                       color: '#162544',
                       background: 'white',
                       outline: 'none',
@@ -478,7 +470,7 @@ export default function BatchIntakeForm() {
                       border: '1px solid #d8dde5',
                       borderRadius: 3,
                       padding: '5px 7px',
-                      fontSize: 10,
+                      fontSize: 11,
                       color: '#162544',
                       background: 'white',
                       outline: 'none',
@@ -506,7 +498,7 @@ export default function BatchIntakeForm() {
                       border: '1px solid #d8dde5',
                       borderRadius: 3,
                       padding: '5px 7px',
-                      fontSize: 10,
+                      fontSize: 11,
                       color: '#162544',
                       background: 'white',
                       outline: 'none',
@@ -530,7 +522,7 @@ export default function BatchIntakeForm() {
                       border: '1px solid #d8dde5',
                       borderRadius: 3,
                       padding: '5px 7px',
-                      fontSize: 10,
+                      fontSize: 11,
                       color: '#162544',
                       background: 'white',
                       outline: 'none',
@@ -603,3 +595,4 @@ export default function BatchIntakeForm() {
     </section>
   )
 }
+

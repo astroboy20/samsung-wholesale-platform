@@ -287,7 +287,7 @@ export default function InventoryTable({ initialDevices }: Props) {
       {/* Table */}
       <div className="data-table">
         {/* Header row */}
-        <div className="data-row data-head">
+        <div className="data-row data-head inventory-row">
           <span>
             <input
               type="checkbox"
@@ -320,7 +320,7 @@ export default function InventoryTable({ initialDevices }: Props) {
         )}
 
         {pageDevices.map((device) => (
-          <div key={device.id} className="data-row">
+          <div key={device.id} className="data-row inventory-row">
             {/* Checkbox */}
             <span>
               <input

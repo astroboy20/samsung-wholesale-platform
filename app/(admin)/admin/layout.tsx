@@ -41,12 +41,21 @@ export default async function AdminLayout({ children }: Props) {
   }
 
   const headersList = await headers()
-  const pathname = headersList.get('x-invoke-path') ?? ''
+  const pathname = headersList.get('x-pathname') ?? ''
   const section = pathname.replace(/^\/admin\/?/, '')
+
+  // Derive initials and display name from the admin record
+  const fullName = (adminUser.full_name as string | null) ?? 'Admin'
+  const initials = fullName
+    .split(' ')
+    .filter(Boolean)
+    .map((w: string) => w[0].toUpperCase())
+    .slice(0, 2)
+    .join('')
 
   return (
     <RealtimeProvider>
-      <AdminWorkspace section={section}>
+      <AdminWorkspace section={section} adminName={fullName} adminInitials={initials} adminRole={adminUser.role as string}>
         {children}
       </AdminWorkspace>
       <Toaster position="bottom-right" richColors />

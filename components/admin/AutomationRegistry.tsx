@@ -21,7 +21,6 @@ import {
   CheckCircle,
   Clock,
   Loader,
-  PauseCircle,
   XCircle,
   X,
   Activity,
@@ -479,6 +478,7 @@ export default function AutomationRegistry() {
   const [workflows, setWorkflows] = useState<Workflow[]>([])
   const [loading, setLoading] = useState(false)
   const [triggeringId, setTriggeringId] = useState<string | null>(null)
+  const [runningAll, setRunningAll] = useState(false)
   const [showStopModal, setShowStopModal] = useState(false)
   const [confirmingStop, setConfirmingStop] = useState(false)
   const [categoryFilter, setCategoryFilter] = useState<string>('All')
@@ -533,6 +533,35 @@ export default function AutomationRegistry() {
     } finally {
       setTriggeringId(null)
     }
+  }
+
+  // ---------------------------------------------------------------------------
+  // Run All
+  // ---------------------------------------------------------------------------
+
+  async function handleRunAll() {
+    if (runningAll) return
+    const triggerable = workflows.filter(w => w.status !== 'Disabled' && !w.is_paused)
+    if (triggerable.length === 0) {
+      toast('No active workflows to run.')
+      return
+    }
+    setRunningAll(true)
+    let succeeded = 0
+    let failed = 0
+    for (const wf of triggerable) {
+      try {
+        const res = await fetch(`/api/automation/workflows/${wf.id}/trigger`, { method: 'POST' })
+        if (res.ok) { succeeded++ } else { failed++ }
+      } catch { failed++ }
+    }
+    toast(
+      failed === 0
+        ? `All ${succeeded} workflow${succeeded !== 1 ? 's' : ''} triggered successfully`
+        : `${succeeded} triggered, ${failed} failed — check individual rows`
+    )
+    setRunningAll(false)
+    setTimeout(() => fetchWorkflows(), 1500)
   }
 
   // ---------------------------------------------------------------------------
@@ -605,7 +634,7 @@ export default function AutomationRegistry() {
             justifyContent: 'space-between',
             flexWrap: 'wrap',
             gap: 12,
-            padding: '12px 0 16px',
+            padding: '16px 20px',
             borderBottom: '1px solid #e2e8f0',
             marginBottom: 16,
           }}
@@ -674,18 +703,10 @@ export default function AutomationRegistry() {
               onClick={fetchWorkflows}
               disabled={loading}
               style={{
-                display: 'flex',
-                alignItems: 'center',
-                gap: 4,
-                padding: '6px 12px',
-                borderRadius: 4,
-                border: '1px solid #e2e8f0',
-                background: '#f9fafb',
-                color: '#4b5563',
-                fontSize: 10,
-                fontWeight: 600,
-                cursor: loading ? 'not-allowed' : 'pointer',
-                opacity: loading ? 0.6 : 1,
+                display: 'flex', alignItems: 'center', gap: 4,
+                padding: '6px 12px', borderRadius: 4, border: '1px solid #e2e8f0',
+                background: '#f9fafb', color: '#4b5563', fontSize: 10, fontWeight: 600,
+                cursor: loading ? 'not-allowed' : 'pointer', opacity: loading ? 0.6 : 1,
               }}
             >
               <RefreshCw size={11} />
@@ -693,19 +714,28 @@ export default function AutomationRegistry() {
             </button>
             <button
               type="button"
+              onClick={handleRunAll}
+              disabled={runningAll || loading}
+              style={{
+                display: 'flex', alignItems: 'center', gap: 5,
+                padding: '6px 14px', borderRadius: 4, border: 'none',
+                background: runningAll ? '#d1fae5' : '#22c55e',
+                color: runningAll ? '#065f46' : '#fff',
+                fontSize: 10, fontWeight: 700,
+                cursor: runningAll ? 'not-allowed' : 'pointer',
+                opacity: runningAll ? 0.8 : 1,
+              }}
+            >
+              <Play size={11} />
+              {runningAll ? 'Running all…' : 'Run all'}
+            </button>
+            <button
+              type="button"
               onClick={() => setShowStopModal(true)}
               style={{
-                display: 'flex',
-                alignItems: 'center',
-                gap: 6,
-                padding: '6px 14px',
-                borderRadius: 4,
-                border: 'none',
-                background: '#ef4444',
-                color: '#fff',
-                fontSize: 10,
-                fontWeight: 700,
-                cursor: 'pointer',
+                display: 'flex', alignItems: 'center', gap: 6,
+                padding: '6px 14px', borderRadius: 4, border: 'none',
+                background: '#ef4444', color: '#fff', fontSize: 10, fontWeight: 700, cursor: 'pointer',
               }}
             >
               <Zap size={11} />
@@ -716,7 +746,7 @@ export default function AutomationRegistry() {
 
         {/* Category filter tabs */}
         {categories.length > 1 && (
-          <div className="tab-row" style={{ marginBottom: 12, flexWrap: 'wrap' }}>
+          <div className="tab-row" style={{ marginBottom: 12, flexWrap: 'wrap', padding: '0 20px' }}>
             {categories.map((cat) => (
               <button
                 key={cat}
@@ -741,7 +771,7 @@ export default function AutomationRegistry() {
               border: '1px solid #fca5a5',
               borderRadius: 6,
               padding: '8px 12px',
-              marginBottom: 12,
+              margin: '0 20px 12px',
               fontSize: 10,
               color: '#b91c1c',
               fontWeight: 600,

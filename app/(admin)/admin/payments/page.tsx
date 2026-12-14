@@ -1,15 +1,11 @@
-import SectionPlaceholder from '@/components/admin/SectionPlaceholder'
+import PaymentsTable from '@/components/admin/PaymentsTable'
 
 /**
- * Payments page — Server Component.
- * Full implementation: task 15.4 (payment webhook + payment records).
+ * Payments page — Server Component shell.
+ * Renders the PaymentsTable client component which pulls live order
+ * and payment data from Supabase.
  * Requirements: 8.7
  */
-export default async function PaymentsPage() {
-  return (
-    <SectionPlaceholder
-      title="Payments"
-      description="Verified payments and outstanding balances."
-    />
-  )
+export default function PaymentsPage() {
+  return <PaymentsTable />
 }

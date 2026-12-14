@@ -105,7 +105,7 @@ function StatusBadge({ status }: { status: OrderStatus }) {
         display: 'inline-flex',
         alignItems: 'center',
         gap: 4,
-        fontSize: 9,
+        fontSize: 11,
         fontStyle: 'normal',
         fontWeight: 600,
         color,
@@ -494,12 +494,7 @@ export default function OrderList() {
         {/* Table */}
         <div className="data-table">
           {/* Header */}
-          <div
-            className="data-row data-head"
-            style={{
-              gridTemplateColumns: '1.2fr 1.5fr 0.9fr 0.9fr 0.5fr 0.8fr 0.8fr',
-            }}
-          >
+          <div className="data-row data-head" style={{ gridTemplateColumns: '1.1fr 1.6fr 1fr 1fr 0.5fr 0.9fr 0.8fr' }}>
             <span>REFERENCE</span>
             <span>BUYER</span>
             <span>STATUS</span>
@@ -528,19 +523,10 @@ export default function OrderList() {
             <div
               key={order.id}
               className="data-row"
-              style={{
-                gridTemplateColumns: '1.2fr 1.5fr 0.9fr 0.9fr 0.5fr 0.8fr 0.8fr',
-              }}
+              style={{ gridTemplateColumns: '1.1fr 1.6fr 1fr 1fr 0.5fr 0.9fr 0.8fr' }}
             >
               {/* Reference */}
-              <span
-                style={{
-                  fontFamily: 'monospace',
-                  fontSize: 10,
-                  fontWeight: 700,
-                  color: '#1a2332',
-                }}
-              >
+              <span style={{ fontFamily: 'monospace', fontSize: 11, fontWeight: 700, color: '#1a2332' }}>
                 {order.reference}
               </span>
 
@@ -556,26 +542,17 @@ export default function OrderList() {
               </span>
 
               {/* Total */}
-              <span
-                style={{
-                  textAlign: 'right',
-                  fontWeight: 700,
-                  color: '#1a2332',
-                  fontSize: 10,
-                }}
-              >
+              <span style={{ textAlign: 'right', fontWeight: 700, color: '#1a2332', fontSize: 12 }}>
                 {formatNgn(order.order_total_ngn)}
               </span>
 
               {/* Line count */}
-              <span
-                style={{ textAlign: 'center', color: '#8994a2', fontSize: 9 }}
-              >
+              <span style={{ textAlign: 'center', color: '#8994a2', fontSize: 11 }}>
                 {order.order_lines?.length ?? 0}
               </span>
 
               {/* Created */}
-              <span style={{ fontSize: 9, color: '#8994a2' }}>
+              <span style={{ fontSize: 11, color: '#8994a2' }}>
                 {formatDate(order.created_at)}
               </span>
 

@@ -1,15 +1,11 @@
-import SectionPlaceholder from '@/components/admin/SectionPlaceholder'
+import FulfilmentBoard from '@/components/admin/FulfilmentBoard'
 
 /**
- * Fulfilment page — Server Component.
- * Full implementation: task 15.3 (dispatch records + dispatch API).
+ * Fulfilment page — Server Component shell.
+ * Renders the FulfilmentBoard client component showing dispatch progress
+ * and delivery stages pulled from live order data.
  * Requirements: 8.4
  */
-export default async function FulfilmentPage() {
-  return (
-    <SectionPlaceholder
-      title="Fulfilment"
-      description="Dispatch progress and delivery coordination."
-    />
-  )
+export default function FulfilmentPage() {
+  return <FulfilmentBoard />
 }

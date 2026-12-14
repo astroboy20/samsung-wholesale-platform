@@ -265,7 +265,7 @@ export default function LeadList({ initialLeads = [], initialTotal = 0 }: Props)
       <div className="data-table">
         {/* Header row */}
         <div className="data-row data-head">
-          <span>BUYER NAME</span>
+          <span>BUYER</span>
           <span>COMPANY</span>
           <span>STATUS</span>
           <span>SCORE</span>

@@ -1,10 +1,11 @@
+import Script from 'next/script'
 import { cookies } from 'next/headers'
 
 /**
  * GtmScript — Server Component.
  * Reads the `boadel_consent` cookie and renders the Google Tag Manager
- * container <script> tag only when the visitor has granted consent.
- * The GTM container ID is loaded from NEXT_PUBLIC_GTM_CONTAINER_ID.
+ * container script only when the visitor has granted consent.
+ * Uses next/script to avoid the "script tag inside React component" warning.
  * Requirements: 11.1
  */
 export async function GtmScript() {
@@ -17,21 +18,16 @@ export async function GtmScript() {
   // Only inject GTM when the visitor explicitly accepted cookies
   if (consent !== 'granted') return null
 
-  const gtmSnippet = `
-(function(w,d,s,l,i){w[l]=w[l]||[];w[l].push({'gtm.start':
-new Date().getTime(),event:'gtm.js'});var f=d.getElementsByTagName(s)[0],
-j=d.createElement(s),dl=l!='dataLayer'?'&l='+l:'';j.async=true;j.src=
-'https://www.googletagmanager.com/gtm.js?id='+i+dl;f.parentNode.insertBefore(j,f);
-})(window,document,'script','dataLayer','${containerId}');`.trim()
+  const gtmSnippet = `(function(w,d,s,l,i){w[l]=w[l]||[];w[l].push({'gtm.start':new Date().getTime(),event:'gtm.js'});var f=d.getElementsByTagName(s)[0],j=d.createElement(s),dl=l!='dataLayer'?'&l='+l:'';j.async=true;j.src='https://www.googletagmanager.com/gtm.js?id='+i+dl;f.parentNode.insertBefore(j,f);})(window,document,'script','dataLayer','${containerId}');`
 
   return (
     <>
-      {/* GTM head snippet — fires immediately when consent is granted */}
-      <script
+      <Script
         id="gtm-script"
+        strategy="afterInteractive"
         dangerouslySetInnerHTML={{ __html: gtmSnippet }}
       />
-      {/* GTM noscript fallback */}
+      {/* GTM noscript fallback — rendered server-side, harmless without JS */}
       <noscript>
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <iframe
