@@ -903,6 +903,35 @@ The implementation language is **TypeScript** throughout — matching the existi
 
 ---
 
+### Phase 10 — Google Sheets Inventory Sync (MCP + scheduled reconciliation)
+
+- [x] 58. Add the Google Sheets client library
+  - [x] 58.1 Create `lib/google/sheets.ts`
+    - Reuse `getGoogleAuthClient()`; expose `readInventorySheet()`, `writeBackSyncColumns(rows)`, and `appendInventoryRows(rows)` against the `Inventory` tab (columns A–K, header row 1)
+    - Require `GOOGLE_INVENTORY_SHEET_ID`; the OAuth refresh token must include the `spreadsheets` scope
+  - [x] 58.2 Add `GOOGLE_INVENTORY_SHEET_ID` and `SHEET_SYNC_SECRET` to `.env.local.example`
+
+- [x] 59. Build the reconciliation engine
+  - [x] 59.1 Create `lib/inventory/sheet-sync.ts`
+    - Export `runSheetInventorySync(adminId?)`: read the sheet, load all non-archived devices, match rows by `device_id` UUID first, then by model + storage + grade
+    - Apply sheet quantity/price edits to existing devices with the same guards as `PATCH /api/inventory/[id]`: non-negative quantity, one `stock_movements` row (`movement_type = 'adjustment'`) per quantity delta, and an `audit_logs` row attributed to `adminId` (system identity when scheduled)
+    - Create new SKUs for fully valid unmatched rows (`movement_type = 'intake'`); flag ambiguous matches as conflicts without applying them
+    - Apply image list (column L, comma-separated URLs → `devices.image_urls`) and video URL (column M → `devices.video_url`) edits to existing SKUs and set them on created SKUs; invalid URLs flag the row as an error without aborting the run
+    - Recompute `status` from `quantity_available` vs the `low_stock_threshold` setting; write system-owned columns (`device_id`, `reserved`, `status`, `sync_status`, `last_synced_at`) back to the sheet and append mirror rows for catalogue devices missing from the sheet
+    - Return a summary with counts, conflicts, and per-row errors
+  - [x] 59.2 Create `app/api/inventory/sheet-sync/route.ts`
+    - POST handler protected by `x-sheet-sync-secret` against `SHEET_SYNC_SECRET`; guard against `emergency_stop_active`; upsert the `sheet-stock-sync` workflow and record each pass as a `workflow_runs` row
+  - [x] 59.3 Create `supabase/migrations/019_register_sheet_stock_sync_workflow.sql`
+    - Register `sheet-stock-sync` (scheduled, inventory, `*/15 * * * *`) and a `sheet_sync_secret` settings row
+
+- [x] 60. Expose sheet sync through the Admin MCP endpoint
+  - [x] 60.1 Add `sync_inventory_from_sheet` to `POST /api/mcp/admin`
+    - Permission `inventory:write`; invokes `runSheetInventorySync(adminUser.id)` for audit attribution; writes a manual-trigger `workflow_runs` row; returns the reconciliation summary
+  - [x] 60.2 Add `get_sheet_sync_status` to `POST /api/mcp/admin`
+    - Permission `inventory:read`; returns the `sheet-stock-sync` workflow row, its N most recent runs, and whether `GOOGLE_INVENTORY_SHEET_ID` is configured
+
+---
+
 ## Notes
 
 - Tasks marked with `*` are optional and can be skipped for a faster MVP delivery

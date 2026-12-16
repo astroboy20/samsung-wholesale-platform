@@ -1,0 +1,5 @@
+model,storage,series,grade,quantity,price_ngn,device_id,reserved,status,sync_status,last_synced_at,images,video_url
+Galaxy S24 Ultra,256GB,S Series,A,25,1450000,,,,,,https://images.boadel.com/s24-ultra-front.jpg\, https://images.boadel.com/s24-ultra-back.jpg,
+Galaxy S24,128GB,S Series,B,12,820000,,,,,,https://images.boadel.com/s24-front.jpg,
+Galaxy A55,256GB,A Series,A,40,385000,,,,,,https://images.boadel.com/a55-front.jpg\, https://images.boadel.com/a55-back.jpg,
+Galaxy Z Flip 6,512GB,Z Series,Refurbished,8,990000,,,,,,https://images.boadel.com/zflip6-front.jpg,https://videos.boadel.com/zflip6-demo.mp4

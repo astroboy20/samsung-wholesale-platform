@@ -5,11 +5,13 @@
  * Requires a valid Supabase admin JWT in the Authorization header:
  *   Authorization: Bearer <admin_jwt>
  *
- * Exposes four tools:
+ * Exposes six tools:
  *   update_inventory        — adjust device quantity and status
  *   update_lead_status      — transition a lead through its lifecycle
  *   trigger_content_batch   — enqueue a topic-discovery workflow run
  *   get_analytics_summary   — return aggregated metrics for a date range
+ *   sync_inventory_from_sheet — reconcile the Google Sheet with devices now
+ *   get_sheet_sync_status   — return recent sheet-stock-sync workflow runs
  *
  * Features:
  *   - Bearer-token authentication via supabase.auth.getUser(token)
@@ -165,6 +167,12 @@ const triggerContentBatchSchema = z.object({
 const getAnalyticsSummarySchema = z.object({
   date_from: z.string().regex(ISO_DATE_REGEX, 'date_from must be in YYYY-MM-DD format'),
   date_to: z.string().regex(ISO_DATE_REGEX, 'date_to must be in YYYY-MM-DD format'),
+})
+
+const syncInventoryFromSheetSchema = z.object({}).passthrough()
+
+const getSheetSyncStatusSchema = z.object({
+  limit: z.number().int().min(1).max(20).optional(),
 })
 
 // ---------------------------------------------------------------------------
@@ -610,6 +618,153 @@ async function handleGetAnalyticsSummary(
 }
 
 // ---------------------------------------------------------------------------
+// Tool: sync_inventory_from_sheet
+// ---------------------------------------------------------------------------
+
+async function handleSyncInventoryFromSheet(
+  input: unknown,
+  adminUser: AdminUser
+): Promise<ToolResult> {
+  if (!checkPermission(adminUser.role, 'inventory:write')) {
+    return {
+      error: 'forbidden',
+      message: `Role '${adminUser.role}' does not have inventory:write permission`,
+      status: 403,
+    }
+  }
+
+  const parsed = syncInventoryFromSheetSchema.safeParse(input)
+  if (!parsed.success) {
+    return {
+      error: 'validation_error',
+      message: 'Input validation failed',
+      fields: parsed.error.flatten().fieldErrors as Record<string, string[]>,
+      status: 400,
+    }
+  }
+
+  // Delegate to the reconciliation engine with admin attribution
+  const { runSheetInventorySync } = await import('@/lib/inventory/sheet-sync')
+
+  let summary
+  try {
+    summary = await runSheetInventorySync(adminUser.id)
+  } catch (err) {
+    const message = err instanceof Error ? err.message : String(err)
+    console.error('[MCP admin] sync_inventory_from_sheet error:', message)
+    return { error: 'internal_error', message: 'Sheet inventory sync failed', status: 500 }
+  }
+
+  // Best-effort workflow run record so the Automation panel reflects MCP runs
+  try {
+    const supabase = createServerClient()
+    const { data: workflow } = await supabase
+      .from('workflows')
+      .select('id')
+      .eq('name', 'sheet-stock-sync')
+      .single()
+
+    const completedAt = new Date()
+    const hasIssues = summary.errors.length > 0 || summary.conflicts.length > 0
+
+    if (workflow?.id) {
+      await supabase.from('workflow_runs').insert({
+        workflow_id: workflow.id,
+        status: 'Completed',
+        trigger_source: 'manual',
+        error_message: hasIssues
+          ? [
+              ...summary.errors.map((e) => `row ${e.row}: ${e.reason}`),
+              ...summary.conflicts.map((c) => `row ${c.row}: ${c.reason}`),
+            ]
+              .slice(0, 20)
+              .join(' | ')
+          : null,
+        duration_ms: null,
+        started_at: completedAt.toISOString(),
+        completed_at: completedAt.toISOString(),
+      })
+
+      await supabase
+        .from('workflows')
+        .update({
+          last_run_at: completedAt.toISOString(),
+        })
+        .eq('id', workflow.id)
+    }
+  } catch {
+    // Non-blocking
+  }
+
+  return { data: summary, status: 200 }
+}
+
+// ---------------------------------------------------------------------------
+// Tool: get_sheet_sync_status
+// ---------------------------------------------------------------------------
+
+async function handleGetSheetSyncStatus(
+  input: unknown,
+  adminUser: AdminUser
+): Promise<ToolResult> {
+  if (!checkPermission(adminUser.role, 'inventory:read')) {
+    return {
+      error: 'forbidden',
+      message: `Role '${adminUser.role}' does not have inventory:read permission`,
+      status: 403,
+    }
+  }
+
+  const parsed = getSheetSyncStatusSchema.safeParse(input)
+  if (!parsed.success) {
+    return {
+      error: 'validation_error',
+      message: 'Input validation failed',
+      fields: parsed.error.flatten().fieldErrors as Record<string, string[]>,
+      status: 400,
+    }
+  }
+
+  const limit = parsed.data.limit ?? 5
+  const supabase = createServerClient()
+
+  const { data: workflow, error: workflowError } = await supabase
+    .from('workflows')
+    .select('id, name, status, is_paused, cron_expression, last_run_at, last_run_duration_ms')
+    .eq('name', 'sheet-stock-sync')
+    .single()
+
+  if (workflowError || !workflow) {
+    return {
+      error: 'not_found',
+      message: "Workflow 'sheet-stock-sync' has not run yet; trigger sync_inventory_from_sheet first",
+      status: 404,
+    }
+  }
+
+  const { data: runs, error: runsError } = await supabase
+    .from('workflow_runs')
+    .select('id, status, trigger_source, error_message, duration_ms, started_at, completed_at')
+    .eq('workflow_id', workflow.id)
+    .order('started_at', { ascending: false })
+    .limit(limit)
+
+  if (runsError) {
+    console.error('[MCP admin] get_sheet_sync_status runs query error:', runsError.message)
+    return { error: 'internal_error', message: 'Failed to fetch sheet sync runs', status: 500 }
+  }
+
+  return {
+    data: {
+      workflow,
+      recent_runs: runs ?? [],
+      sheet_configured: Boolean(process.env.GOOGLE_INVENTORY_SHEET_ID),
+    },
+    status: 200,
+  }
+}
+
+// ---------------------------------------------------------------------------
 // Request body schema
 // ---------------------------------------------------------------------------
 
@@ -629,6 +784,8 @@ const TOOL_PERMISSIONS: Record<string, Permission> = {
   update_lead_status: 'leads:write',
   trigger_content_batch: 'content:write',
   get_analytics_summary: 'analytics:read',
+  sync_inventory_from_sheet: 'inventory:write',
+  get_sheet_sync_status: 'inventory:read',
 }
 
 const TOOLS: Record<string, ToolHandler> = {
@@ -636,6 +793,8 @@ const TOOLS: Record<string, ToolHandler> = {
   update_lead_status: handleUpdateLeadStatus,
   trigger_content_batch: handleTriggerContentBatch,
   get_analytics_summary: handleGetAnalyticsSummary,
+  sync_inventory_from_sheet: handleSyncInventoryFromSheet,
+  get_sheet_sync_status: handleGetSheetSyncStatus,
 }
 
 // ---------------------------------------------------------------------------
