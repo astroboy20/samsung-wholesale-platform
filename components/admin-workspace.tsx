@@ -1,14 +1,14 @@
 'use client'
 
-import React, { useState, useEffect, useCallback } from 'react'
+import React, { useState, useEffect, useCallback, useRef } from 'react'
 import Link from 'next/link'
 import Image from 'next/image'
-import { usePathname } from 'next/navigation'
+import { usePathname, useRouter } from 'next/navigation'
 import { toast } from 'sonner'
 import {
   Activity, ArrowDownRight, ArrowRight, ArrowUpRight, BarChart3, Bell,
   Boxes, ChevronDown, CircleHelp, FileText, Gauge, History, LayoutDashboard,
-  Menu, MoreHorizontal, Pause, Play, Plus, Search, Settings, ShieldAlert,
+  LogOut, Menu, MoreHorizontal, Pause, Play, Plus, Search, Settings, ShieldAlert,
   ShoppingBag, Users, X,
 } from 'lucide-react'
 import RealtimeToast from '@/components/admin/RealtimeToast'
@@ -163,6 +163,33 @@ export default function AdminWorkspace({
   adminRole,
 }: AdminWorkspaceProps) {
   const [collapsed, setCollapsed] = useState(false)
+  const router = useRouter()
+  const [showUserMenu, setShowUserMenu] = useState(false)
+  const [loggingOut, setLoggingOut] = useState(false)
+  const userMenuRef = useRef<HTMLDivElement>(null)
+
+  // Close user menu on outside click
+  useEffect(() => {
+    function handleClick(e: MouseEvent) {
+      if (userMenuRef.current && !userMenuRef.current.contains(e.target as Node)) {
+        setShowUserMenu(false)
+      }
+    }
+    document.addEventListener('mousedown', handleClick)
+    return () => document.removeEventListener('mousedown', handleClick)
+  }, [])
+
+  async function handleLogout() {
+    setLoggingOut(true)
+    try {
+      const supabase = getSupabaseBrowserClient()
+      await supabase.auth.signOut()
+      router.push('/admin/login')
+    } catch {
+      toast.error('Logout failed — please try again')
+      setLoggingOut(false)
+    }
+  }
   const [mobileOpen, setMobileOpen] = useState(false)
   const [paused, setPaused] = useState(false)
   const [liveDate, setLiveDate] = useState('')
@@ -346,13 +373,47 @@ export default function AdminWorkspace({
         <button onClick={() => toast('Help centre is not configured yet.')}>
           <CircleHelp size={16} />Help centre
         </button>
-        <div className="user-profile">
-          <div className="user-avatar" title={adminName}>{adminInitials}</div>
-          <span>
-            <b>{adminName}</b>
-            <small style={{ textTransform: 'capitalize' }}>{adminRole}</small>
-          </span>
-          <MoreHorizontal size={18} />
+        <div className="user-profile" ref={userMenuRef} style={{ position: 'relative' }}>
+          <button
+            type="button"
+            onClick={() => setShowUserMenu((v) => !v)}
+            style={{ display: 'flex', alignItems: 'center', gap: 8, background: 'none', border: 'none', cursor: 'pointer', width: '100%', padding: 0 }}
+          >
+            <div className="user-avatar" title={adminName}>{adminInitials}</div>
+            <span>
+              <b>{adminName}</b>
+              <small style={{ textTransform: 'capitalize' }}>{adminRole}</small>
+            </span>
+            <MoreHorizontal size={18} style={{ marginLeft: 'auto', color: '#8994a2' }} />
+          </button>
+
+          {showUserMenu && (
+            <div style={{
+              position: 'absolute', bottom: '100%', left: 0, right: 0, marginBottom: 6,
+              background: '#fff', border: '1px solid #e2e8f0', borderRadius: 8,
+              boxShadow: '0 4px 16px rgba(0,0,0,0.10)', zIndex: 300, overflow: 'hidden',
+            }}>
+              <div style={{ padding: '10px 14px', borderBottom: '1px solid #f1f5f9' }}>
+                <div style={{ fontSize: 11, fontWeight: 700, color: '#1a2332' }}>{adminName}</div>
+                <div style={{ fontSize: 10, color: '#8994a2', textTransform: 'capitalize' }}>{adminRole}</div>
+              </div>
+              <button
+                type="button"
+                onClick={handleLogout}
+                disabled={loggingOut}
+                style={{
+                  display: 'flex', alignItems: 'center', gap: 8,
+                  width: '100%', padding: '10px 14px', border: 'none',
+                  background: 'none', cursor: loggingOut ? 'not-allowed' : 'pointer',
+                  fontSize: 11, color: '#ef4444', fontWeight: 600,
+                  opacity: loggingOut ? 0.6 : 1,
+                }}
+              >
+                <LogOut size={14} />
+                {loggingOut ? 'Signing out…' : 'Sign out'}
+              </button>
+            </div>
+          )}
         </div>
       </div>
     </aside>

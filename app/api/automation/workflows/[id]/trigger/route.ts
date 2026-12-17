@@ -8,11 +8,47 @@ import { requirePermission } from '@/lib/admin-auth'
  * Manually triggers a workflow by:
  *   1. Verifying the caller has 'workflows:write' permission (Editor or Super Admin).
  *   2. Looking up the workflow by ID and confirming it exists and is not Disabled.
- *   3. Invoking the corresponding Supabase Edge Function named after the workflow.
- *   4. Inserting a workflow_runs row with trigger_source = 'manual'.
+ *   3. Dispatching the workflow to its execution path:
+ *
+ *       Edge Function-backed workflows (invoked via supabase.functions.invoke):
+ *         stock-sync, enquiry-confirmation, lead-score, follow-up-emailer,
+ *         dispatch-emailer, quotation-expiry, analytics-aggregate,
+ *         workflow-run-cleanup
+ *
+ *       In-process workflows (no Edge Function exists for these):
+ *         sheet-stock-sync   → runSheetInventorySync(adminId)
+ *         mcp-logs-cleanup   → cleanup_mcp_tool_logs() SQL function
+ *         sitemap-rebuild    → on-demand revalidation of the sitemap routes
+ *
+ *       External-endpoint workflows (must be triggered via their cron endpoint
+ *       or their admin UI, not this route):
+ *         content-discovery → POST /api/content-jobs/weekly (Content Studio)
+ *         topic-discovery   → same as above
+ *
+ *   4. Inserting a workflow_runs row with trigger_source = 'manual' and
+ *      closing it as Completed/Failed for the in-process paths.
  *
  * Requirements: 13.3
  */
+
+/** Workflows executed by a Supabase Edge Function of the same name. */
+const EDGE_BACKED_WORKFLOWS = new Set([
+  'stock-sync',
+  'enquiry-confirmation',
+  'lead-score',
+  'follow-up-emailer',
+  'dispatch-emailer',
+  'quotation-expiry',
+  'analytics-aggregate',
+  'workflow-run-cleanup',
+])
+
+/** Workflows that run inside this Next.js process when triggered manually. */
+const IN_PROCESS_WORKFLOWS = new Set([
+  'sheet-stock-sync',
+  'mcp-logs-cleanup',
+  'sitemap-rebuild',
+])
 
 interface RouteParams {
   params: Promise<{ id: string }>
@@ -97,16 +133,121 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
     return NextResponse.json({ error: 'Failed to record workflow run' }, { status: 500 })
   }
 
-  // Invoke the corresponding Edge Function (named after the workflow).
-  // The Edge Function is responsible for updating workflow_runs.status on
-  // completion or failure. We fire-and-forget here so the HTTP response is
-  // fast — the caller polls /api/automation/workflows for updated status.
+  // -------------------------------------------------------------------------
+  // Dispatch: choose the execution path for this workflow
+  // -------------------------------------------------------------------------
+  const name = workflow.name
+
+  // In-process workflows — run them now and close the run row directly
+  if (IN_PROCESS_WORKFLOWS.has(name)) {
+    const startedAt = new Date()
+    let runStatus: 'Completed' | 'Failed' = 'Completed'
+    let errorMessage: string | null = null
+
+    try {
+      if (name === 'sheet-stock-sync') {
+        const { runSheetInventorySync } = await import('@/lib/inventory/sheet-sync')
+        const summary = await runSheetInventorySync(adminId)
+        if (summary.errors.length > 0 || summary.conflicts.length > 0) {
+          errorMessage = [
+            ...summary.errors.map((e) => `row ${e.row}: ${e.reason}`),
+            ...summary.conflicts.map((c) => `row ${c.row}: ${c.reason}`),
+          ]
+            .slice(0, 20)
+            .join(' | ')
+        }
+      } else if (name === 'mcp-logs-cleanup') {
+        await supabase.rpc('cleanup_mcp_tool_logs')
+      } else if (name === 'sitemap-rebuild') {
+        const appUrl = process.env.NEXT_PUBLIC_APP_URL
+        const secret = process.env.NEXT_REVALIDATION_SECRET
+        if (!appUrl || !secret) {
+          throw new Error('NEXT_PUBLIC_APP_URL or NEXT_REVALIDATION_SECRET is not configured')
+        }
+        const baseUrl = appUrl.startsWith('http') ? appUrl : `https://${appUrl}`
+        const res = await fetch(`${baseUrl}/api/revalidate`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'x-revalidation-secret': secret,
+          },
+          body: JSON.stringify({ paths: ['/sitemap.xml', '/wholesale-stock', '/blog'] }),
+        })
+        if (!res.ok) {
+          throw new Error(`revalidation endpoint returned ${res.status}`)
+        }
+      }
+    } catch (err) {
+      runStatus = 'Failed'
+      errorMessage = err instanceof Error ? err.message : String(err)
+      console.error(
+        `[POST /api/automation/workflows/${workflowId}/trigger] in-process run error:`,
+        errorMessage
+      )
+    }
+
+    const completedAt = new Date()
+    await supabase
+      .from('workflow_runs')
+      .update({
+        status: runStatus,
+        error_message: errorMessage,
+        duration_ms: completedAt.getTime() - startedAt.getTime(),
+        completed_at: completedAt.toISOString(),
+      })
+      .eq('id', run.id)
+
+    if (runStatus === 'Failed') {
+      return NextResponse.json(
+        {
+          error: `Workflow '${name}' failed`,
+          details: errorMessage ?? 'unknown error',
+          run_id: run.id,
+        },
+        { status: 500 }
+      )
+    }
+
+    return NextResponse.json(
+      {
+        success: true,
+        workflow_id: workflowId,
+        workflow_name: name,
+        run_id: run.id,
+        trigger_source: 'manual',
+      },
+      { status: 200 }
+    )
+  }
+
+  // Content workflows — direct the caller to the Content Studio endpoint
+  if (name === 'content-discovery' || name === 'topic-discovery') {
+    await supabase
+      .from('workflow_runs')
+      .update({
+        status: 'Failed',
+        error_message:
+          "Triggered via Content Studio ('Run discovery now') — this workflow runs inside Next.js, not as an Edge Function",
+        completed_at: new Date().toISOString(),
+      })
+      .eq('id', run.id)
+
+    return NextResponse.json(
+      {
+        error: "This workflow must be triggered from Content Studio's 'Run discovery now' action",
+        run_id: run.id,
+      },
+      { status: 422 }
+    )
+  }
+
+  // Edge Function-backed workflows — invoke by name
   try {
-    const { error: invokeError } = await supabase.functions.invoke(workflow.name, {
+    const { error: invokeError } = await supabase.functions.invoke(name, {
       body: {
         workflow_run_id: run.id,
-        trigger_source: 'manual',
         triggered_by_admin: adminId,
+        trigger_source: 'manual',
       },
     })
 
@@ -126,10 +267,17 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
         invokeError.message
       )
 
+      // Give an actionable hint when the failure looks like a deployment gap
+      const missingDeployment =
+        /not found|404|no function|deployed|unavailable|non-2xx/i.test(invokeError.message)
+      const hint = missingDeployment
+        ? ` — the Edge Function '${name}' may not be deployed to this Supabase project. Deploy it with: supabase functions deploy ${name}`
+        : ''
+
       return NextResponse.json(
         {
           error: 'Workflow triggered but the Edge Function returned an error',
-          details: invokeError.message,
+          details: `${invokeError.message}${hint}`,
           run_id: run.id,
         },
         { status: 502 }
@@ -139,7 +287,7 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
     // Edge Function may not exist in this environment — log and continue.
     // The run row remains in 'Running' state so admins can inspect it.
     console.warn(
-      `[POST /api/automation/workflows/${workflowId}/trigger] Could not invoke Edge Function '${workflow.name}':`,
+      `[POST /api/automation/workflows/${workflowId}/trigger] Could not invoke Edge Function '${name}':`,
       err
     )
   }

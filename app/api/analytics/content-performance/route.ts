@@ -49,6 +49,27 @@ export interface ArticlePerformance {
 // Helpers
 // ---------------------------------------------------------------------------
 
+/**
+ * Resolves the GSC site URL: settings row `gsc_site_url` first (editable
+ * from the admin Settings panel), env var GSC_SITE_URL as fallback.
+ */
+async function resolveGscSiteUrl(): Promise<string> {
+  try {
+    const { createServerClient } = await import('@/lib/supabase/server')
+    const supabase = createServerClient()
+    const { data } = await supabase
+      .from('settings')
+      .select('value_text')
+      .eq('key', 'gsc_site_url')
+      .single()
+    const fromSettings = (data?.value_text ?? '').trim()
+    if (fromSettings) return fromSettings
+  } catch {
+    // Fall through to the env var
+  }
+  return (process.env.GSC_SITE_URL ?? '').trim()
+}
+
 const dateRegex = /^\d{4}-\d{2}-\d{2}$/
 
 const paramsSchema = z.object({
@@ -112,7 +133,7 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
   // ── Fetch GSC keyword rows ────────────────────────────────────────────────
 
   let gscRows: GscRow[] = []
-  const siteUrl = process.env.GSC_SITE_URL ?? ''
+  const siteUrl = await resolveGscSiteUrl()
 
   if (siteUrl) {
     try {
@@ -149,7 +170,7 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
     return NextResponse.json({
       articles: [],
       dateRange: { startDate, endDate },
-      error: 'GSC_SITE_URL is not configured',
+      error: 'GSC site URL is not configured — set it in Admin Settings (Google Search Console Site URL) or as GSC_SITE_URL',
     })
   }
 

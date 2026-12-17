@@ -2,15 +2,18 @@ import 'server-only'
 
 import { NextRequest, NextResponse } from 'next/server'
 import { createServerClient } from '@/lib/supabase/server'
+import { requirePermission } from '@/lib/admin-auth'
 import { runWeeklyContentDiscovery } from '@/lib/content/discover-topics'
 
 /**
  * POST /api/content-jobs/weekly
  *
- * Triggers the weekly content discovery pipeline. Protected by a shared
- * secret passed in the `x-content-job-secret` header so it can be safely
- * called from an external cron scheduler (e.g. Supabase pg_cron, Vercel
- * Cron, or a third-party scheduler).
+ * Triggers the weekly content discovery pipeline. Accepts either:
+ *   1. A shared secret in the `x-content-job-secret` header — used by the
+ *      external cron scheduler (pg_cron, Vercel Cron, etc.), or
+ *   2. A logged-in admin with the `content:write` permission — used by the
+ *      Content Studio "Run discovery now" button, which cannot hold the
+ *      secret because it calls from the browser.
  *
  * Cron schedule: Monday 05:00 WAT (04:00 UTC) → '0 4 * * 1'
  *
@@ -72,7 +75,7 @@ async function upsertWorkflow(supabase: ReturnType<typeof createServerClient>): 
 
 export async function POST(request: NextRequest): Promise<NextResponse> {
   // ------------------------------------------------------------------
-  // 1. Verify shared secret
+  // 1. Authenticate: shared cron secret OR logged-in admin session
   // ------------------------------------------------------------------
   const secret = request.headers.get('x-content-job-secret')
   const expectedSecret = process.env.CONTENT_JOB_SECRET
@@ -83,8 +86,14 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
   }
 
   if (!secret || secret !== expectedSecret) {
-    return NextResponse.json({ ok: false, error: 'Unauthorised' }, { status: 401 })
+    // Not a valid cron call — fall back to admin-session auth so the
+    // Content Studio button works from the browser
+    const denied = await requirePermission('content:write')(request)
+    if (denied) return denied
   }
+
+  // Authenticated as an admin rather than via the cron secret → manual run
+  const triggerSource: 'scheduled' | 'manual' = !secret || secret !== expectedSecret ? 'manual' : 'scheduled'
 
   // ------------------------------------------------------------------
   // 2. Ensure workflow registry row exists; create a "Running" run row
@@ -102,7 +111,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
       .insert({
         workflow_id: workflowId,
         status: 'Running',
-        trigger_source: 'scheduled',
+        trigger_source: triggerSource,
         started_at: startedAt.toISOString(),
       })
       .select('id')

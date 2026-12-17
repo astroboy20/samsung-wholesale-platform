@@ -607,11 +607,18 @@ export default function ContentStudio() {
     const endDate = end.toISOString().slice(0, 10)
     try {
       const res = await fetch(`/api/analytics/content-performance?startDate=${startDate}&endDate=${endDate}`)
-      if (!res.ok) return
       const data = await res.json() as ArticlePerformanceData
-      setPerfData(data)
+      if (res.status === 401) {
+        // Session expired — redirect to login
+        window.location.href = '/admin/login?returnTo=' + encodeURIComponent(window.location.pathname)
+        return
+      }
+      // Surface the server-provided reason (e.g. GSC not configured) so the
+      // panel shows an actionable message instead of a generic placeholder
+      setPerfData(res.ok ? data : { articles: data?.articles ?? [], dateRange: data?.dateRange ?? { startDate, endDate }, error: data?.error ?? 'Failed to load performance data' })
     } catch {
-      // Non-critical — silently ignore perf fetch errors in ContentStudio
+      // Non-critical — show an explicit network-error state
+      setPerfData({ articles: [], dateRange: { startDate, endDate }, error: 'Network error loading performance data' })
     }
   }, [])
 
@@ -940,7 +947,7 @@ export default function ContentStudio() {
             )}
             {perfData?.error && (
               <div style={{ padding: '20px 16px', textAlign: 'center', color: '#8994a2', fontSize: 10 }}>
-                GSC data not available. Configure GSC credentials to see per-article performance.
+                {perfData.error}
               </div>
             )}
             {perfData && !perfData.error && perfData.articles.length === 0 && (
