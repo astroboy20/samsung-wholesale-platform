@@ -12,7 +12,7 @@ import { runSheetInventorySync } from '@/lib/inventory/sheet-sync'
  * an external cron scheduler (pg_cron, Vercel Cron, or any third-party
  * scheduler) or manually from the admin MCP tool.
  *
- * Cron schedule: every 15 minutes → '*/15 * * * *'
+ * Cron schedule: every 15 minutes - '*/15 * * * *'
  *
  * Flow (mirrors the content-jobs weekly endpoint):
  *   1. Verify shared secret.
