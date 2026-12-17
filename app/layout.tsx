@@ -48,9 +48,9 @@ export default function RootLayout({
   return (
     <html lang="en">
       <head>
-        <GtmScript />
       </head>
       <body className={`${geist.variable} ${geistMono.variable} antialiased`}>
+        <GtmScript />
         {children}
         <Toaster position="top-right" richColors />
         <CookieBanner />
