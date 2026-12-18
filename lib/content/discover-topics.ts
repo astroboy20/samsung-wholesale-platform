@@ -73,13 +73,13 @@ async function callOpenAI(prompt: string, maxTokens = 2000): Promise<string> {
 
   // Gemini API
   if (process.env.GEMINI_API_KEY) {
-    const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent?key=${apiKey}`
+    const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-flash-latest:generateContent?key=${apiKey}`
     const response = await fetch(url, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         contents: [{ parts: [{ text: prompt }] }],
-        generationConfig: { maxOutputTokens: Math.min(maxTokens * 2, 8192), temperature: 0.7 },
+        generationConfig: { maxOutputTokens: Math.min(maxTokens * 2, 8192), temperature: 0.7 }, thinkingConfig: { thinkingBudget: 0 },
       }),
     })
     const data = (await response.json()) as {
@@ -232,20 +232,21 @@ ${existingTitles.join('\n')}
 
 Propose 5-8 blog topic candidates for wholesale buyers (importers, retailers, resellers) in Africa.
 Bias toward topics that help buyers understand or choose from currently available stock.
+Keep summaries to ONE sentence only.
 
 Return a JSON array with this exact shape:
 [
   {
     "title": "string",
-    "summary": "2-3 sentence description",
+    "summary": "one sentence only",
     "primaryKeyword": "main SEO keyword",
     "searchIntent": "what buying decision this answers",
     "targetAudience": "specific buyer type",
-    "sourceDocumentSnippets": ["relevant quote from source docs if any, otherwise empty"]
+    "sourceDocumentSnippets": []
   }
 ]
 
-Return ONLY the JSON array, no other text.`
+Return ONLY the JSON array. No markdown. No code fences. No explanation.`
 
   let candidates: AiCandidateTopic[] = []
   const rawContent = await callOpenAI(prompt, 4000)
