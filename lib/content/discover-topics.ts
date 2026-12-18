@@ -79,7 +79,7 @@ async function callOpenAI(prompt: string, maxTokens = 2000): Promise<string> {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         contents: [{ parts: [{ text: prompt }] }],
-        generationConfig: { maxOutputTokens: maxTokens, temperature: 0.7 },
+        generationConfig: { maxOutputTokens: Math.min(maxTokens * 2, 8192), temperature: 0.7 },
       }),
     })
     const data = (await response.json()) as {
@@ -248,30 +248,44 @@ Return a JSON array with this exact shape:
 Return ONLY the JSON array, no other text.`
 
   let candidates: AiCandidateTopic[] = []
-  const rawContent = await callOpenAI(prompt, 2000)
+  const rawContent = await callOpenAI(prompt, 4000)
 
   if (!rawContent) {
+    result.errors.push('AI returned an empty response — check API key and quota.')
     return result
   }
 
+  // Strip markdown code fences and non-ASCII characters that break JSON.parse
+  function cleanJson(raw: string): string {
+    return raw
+      .replace(/^```(?:json)?\s*/i, '')
+      .replace(/\s*```$/, '')
+      .replace(/[\u0080-\uFFFF]/g, ' ')
+      .trim()
+  }
+
   try {
-    candidates = JSON.parse(rawContent) as AiCandidateTopic[]
+    candidates = JSON.parse(cleanJson(rawContent)) as AiCandidateTopic[]
     if (!Array.isArray(candidates)) {
       result.errors.push('AI response was not a JSON array.')
       return result
     }
   } catch (err) {
-    // Gemini sometimes wraps JSON in markdown code fences — strip them
-    const stripped = rawContent.replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/, '').trim()
-    try {
-      candidates = JSON.parse(stripped) as AiCandidateTopic[]
-      if (!Array.isArray(candidates)) {
-        result.errors.push('AI response was not a JSON array.')
+    // Second attempt: try to extract a complete JSON array by finding the last ]
+    const cleaned = cleanJson(rawContent)
+    const lastBracket = cleaned.lastIndexOf(']')
+    if (lastBracket > 0) {
+      try {
+        candidates = JSON.parse(cleaned.slice(0, lastBracket + 1)) as AiCandidateTopic[]
+      } catch {
+        result.errors.push(
+          `Failed to parse AI response as JSON: ${err instanceof Error ? err.message : String(err)}. Raw: ${rawContent.slice(0, 300)}`
+        )
         return result
       }
-    } catch {
+    } else {
       result.errors.push(
-        `Failed to parse AI response as JSON: ${err instanceof Error ? err.message : String(err)}. Raw: ${rawContent.slice(0, 200)}`
+        `Failed to parse AI response as JSON: ${err instanceof Error ? err.message : String(err)}. Raw: ${rawContent.slice(0, 300)}`
       )
       return result
     }
