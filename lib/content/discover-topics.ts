@@ -82,12 +82,28 @@ async function callOpenAI(prompt: string, maxTokens = 2000): Promise<string> {
         generationConfig: { maxOutputTokens: Math.min(maxTokens * 2, 8192), temperature: 0.7 },
       }),
     })
+    if (!response.ok) {
+      const errText = await response.text().catch(() => '(unreadable)')
+      const msg = `Gemini HTTP ${response.status}: ${errText.slice(0, 200)}`
+      console.error('[discover-topics]', msg)
+      result.errors.push(msg)
+      return result
+    }
     const data = (await response.json()) as {
-      candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>
+      candidates?: Array<{ content?: { parts?: Array<{ text?: string; thoughtSignature?: string }> } }>
       error?: { message?: string }
     }
-    if (data.error) console.warn('[discover-topics] Gemini error:', data.error.message)
-    const parts = data.candidates?.[0]?.content?.parts ?? []; const textPart = parts.find((p: {text?: string; thoughtSignature?: string}) => p.text && !p.thoughtSignature); return textPart?.text ?? ''
+    if (data.error) {
+      const msg = `Gemini API error: ${data.error.message}`
+      console.error('[discover-topics]', msg)
+      result.errors.push(msg)
+      return result
+    }
+    const parts = data.candidates?.[0]?.content?.parts ?? []
+    const textPart = parts.find((p: {text?: string; thoughtSignature?: string}) => p.text && !p.thoughtSignature)
+    const text = textPart?.text ?? ''
+    if (!text) console.warn('[discover-topics] Gemini returned no text. Full response:', JSON.stringify(data).slice(0, 300))
+    return text
   }
 
   // OpenAI fallback
