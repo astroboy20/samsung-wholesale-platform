@@ -53,7 +53,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
     { slug }
   )
 
-  if (!post || post.editorialStatus !== 'published') return {}
+  if (!post || !['published', 'approved'].includes(post.editorialStatus)) return {}
 
   return {
     title: post.metaTitle ?? post.title,
@@ -73,7 +73,7 @@ export default async function ArticleRoute({ params }: Props) {
   )
 
   // Return 404 if document not found or not yet published
-  if (!post || post.editorialStatus !== 'published') {
+  if (!post || !['published', 'approved'].includes(post.editorialStatus)) {
     notFound()
   }
 

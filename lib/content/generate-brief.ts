@@ -25,7 +25,7 @@ interface ArticleOutlineItem {
 
 interface BriefResponse {
   articleOutline: ArticleOutlineItem[]
-  aeoQuestions: string[]
+  aeoQuestions: Array<string | { question?: string }>
   secondaryKeywords: string[]
   estimatedReadTimeMin: number
 }
@@ -152,11 +152,35 @@ Return ONLY the JSON object, no other text.`
   }
 
   // 6. Patch the Sanity contentIdea document
+  //    - articleOutline must be Portable Text blocks (array of block with _key, _type, children)
+  //    - aeoQuestions must be plain strings
+  const nanoid = () => Math.random().toString(36).slice(2, 10)
+
+  const articleOutlineBlocks = (parsed.articleOutline ?? []).map((item) => ({
+    _type: 'block',
+    _key: nanoid(),
+    style: (item as { style?: string; text?: string }).style ?? 'normal',
+    children: [
+      {
+        _type: 'span',
+        _key: nanoid(),
+        text: (item as { style?: string; text?: string }).text ?? '',
+        marks: [],
+      },
+    ],
+    markDefs: [],
+  }))
+
+  // aeoQuestions: flatten objects to strings if AI returned objects
+  const aeoQuestions = (parsed.aeoQuestions ?? []).map((q) =>
+    typeof q === 'string' ? q : (q as { question?: string }).question ?? String(q)
+  )
+
   await sanityClient
     .patch(ideaId)
     .set({
-      articleOutline: parsed.articleOutline,
-      aeoQuestions: parsed.aeoQuestions,
+      articleOutline: articleOutlineBlocks,
+      aeoQuestions,
       secondaryKeywords: parsed.secondaryKeywords,
       status: 'briefReady',
     })

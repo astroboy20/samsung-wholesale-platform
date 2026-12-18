@@ -278,23 +278,43 @@ Return ONLY the JSON object, no other text.`
   }
 
   // 7. Create the blogPost document in Sanity
+  const nanoid = () => Math.random().toString(36).slice(2, 10)
+
+  // Ensure every body block and its children have a _key
+  const bodyWithKeys = (parsed.body ?? []).map((block) => ({
+    ...block,
+    _key: (block as { _key?: string })._key ?? nanoid(),
+    children: ((block as { children?: Array<Record<string, unknown>> }).children ?? []).map((child) => ({
+      ...child,
+      _key: (child as { _key?: string })._key ?? nanoid(),
+    })),
+  }))
+
+  // Ensure every FAQ has a _key
+  const faqsWithKeys = (parsed.faqs ?? []).map((faq) => ({
+    ...faq,
+    _key: (faq as { _key?: string })._key ?? nanoid(),
+  }))
+
   const post = await sanityClient.create({
     _type: 'blogPost',
     title: parsed.title,
     slug: { _type: 'slug', current: generateSlug(parsed.title) },
     excerpt: parsed.excerpt,
-    body: parsed.body,
+    body: bodyWithKeys,
     category: 'Wholesale Guide',
     primaryKeyword: idea.primaryKeyword,
     secondaryKeywords: idea.secondaryKeywords ?? [],
     metaTitle: parsed.metaTitle,
     metaDescription: parsed.metaDescription,
-    faqs: parsed.faqs ?? [],
+    faqs: faqsWithKeys,
     sourceReferences: (idea.sourceDocumentIds ?? []).map((id: string) => ({
+      _key: nanoid(),
       docId: id,
       url: null,
     })),
     editorialStatus: 'draft',
+    publishedAt: new Date().toISOString(),
     lastFactCheckedAt: new Date().toISOString(),
   })
 

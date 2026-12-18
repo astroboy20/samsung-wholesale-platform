@@ -167,7 +167,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
   // ------------------------------------------------------------------
   const isBlogPost = _type === 'blogPost'
   const isRelevantStatus =
-    editorialStatus === 'published' || editorialStatus === 'draft'
+    editorialStatus === 'published' || editorialStatus === 'approved' || editorialStatus === 'draft'
 
   if (!isBlogPost || !isRelevantStatus) {
     // Not an event we care about — acknowledge without side-effects

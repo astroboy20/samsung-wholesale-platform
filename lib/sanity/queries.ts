@@ -11,7 +11,7 @@
 // Returns lightweight card data for all published posts, newest first.
 // ---------------------------------------------------------------------------
 export const BLOG_LIST_QUERY = `
-*[_type == "blogPost" && editorialStatus == "published"] | order(publishedAt desc) {
+*[_type == "blogPost" && editorialStatus in ["published", "approved"]] | order(publishedAt desc, _createdAt desc) {
   _id,
   title,
   "slug": slug.current,
@@ -33,7 +33,7 @@ export const BLOG_LIST_QUERY = `
 // $slug parameter must be passed at query time.
 // ---------------------------------------------------------------------------
 export const BLOG_POST_QUERY = `
-*[_type == "blogPost" && slug.current == $slug && editorialStatus == "published"][0] {
+*[_type == "blogPost" && slug.current == $slug && editorialStatus in ["published", "approved"]][0] {
   _id,
   title,
   "slug": slug.current,

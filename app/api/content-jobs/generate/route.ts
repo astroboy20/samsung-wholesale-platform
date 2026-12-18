@@ -53,7 +53,7 @@ async function upsertWorkflow(supabase: ReturnType<typeof createServerClient>): 
     .from('workflows')
     .insert({
       name: 'content-generation',
-      trigger_type: 'manual',
+      trigger_type: 'event',
       category: 'content',
       cron_expression: null,
       status: 'Active',

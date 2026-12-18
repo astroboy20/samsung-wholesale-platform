@@ -84,20 +84,16 @@ async function callOpenAI(prompt: string, maxTokens = 2000): Promise<string> {
     })
     if (!response.ok) {
       const errText = await response.text().catch(() => '(unreadable)')
-      const msg = `Gemini HTTP ${response.status}: ${errText.slice(0, 200)}`
-      console.error('[discover-topics]', msg)
-      result.errors.push(msg)
-      return result
+      console.error('[discover-topics] Gemini HTTP error:', response.status, errText.slice(0, 200))
+      return ''
     }
     const data = (await response.json()) as {
       candidates?: Array<{ content?: { parts?: Array<{ text?: string; thoughtSignature?: string }> } }>
       error?: { message?: string }
     }
     if (data.error) {
-      const msg = `Gemini API error: ${data.error.message}`
-      console.error('[discover-topics]', msg)
-      result.errors.push(msg)
-      return result
+      console.error('[discover-topics] Gemini API error:', data.error.message)
+      return ''
     }
     const parts = data.candidates?.[0]?.content?.parts ?? []
     const textPart = parts.find((p: {text?: string}) => typeof p.text === 'string' && p.text.length > 0)
