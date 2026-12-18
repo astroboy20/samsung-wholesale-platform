@@ -36,8 +36,6 @@ interface DeviceRow {
   quantity_reserved: number
   price_ngn: number
   status: string
-  image_urls: string[]
-  video_url: string | null
 }
 
 export interface SheetSyncSummary {
@@ -68,52 +66,6 @@ function normaliseGrade(value: string | undefined): Grade | null {
   if (raw === '') return null
   const match = GRADES.find((g) => g.toLowerCase() === raw.toLowerCase())
   return match ?? null
-}
-
-/**
- * Parses the comma-separated image URL cell (column L). Returns:
- *   null  — cell blank (no change requested)
- *   array — validated, de-duplicated list of image URLs
- * Throws on any entry that is not a valid http(s) URL.
- */
-function parseImageUrls(cell: string | undefined): string[] | null {
-  const raw = (cell ?? '').trim()
-  if (raw === '') return null
-
-  const urls: string[] = []
-  for (const entry of raw.split(',').map((s) => s.trim()).filter((s) => s !== '')) {
-    let parsed: URL
-    try {
-      parsed = new URL(entry)
-    } catch {
-      throw new Error(`invalid image URL: ${entry}`)
-    }
-    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
-      throw new Error(`invalid image URL (must be http/https): ${entry}`)
-    }
-    if (!urls.includes(entry)) urls.push(entry)
-  }
-  return urls
-}
-
-/**
- * Parses the video URL cell (column M). Returns null when blank (no change
- * requested) and throws on an invalid URL.
- */
-function parseVideoUrl(cell: string | undefined): string | null {
-  const raw = (cell ?? '').trim()
-  if (raw === '') return null
-
-  let parsed: URL
-  try {
-    parsed = new URL(raw)
-  } catch {
-    throw new Error(`invalid video URL: ${raw}`)
-  }
-  if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
-    throw new Error('invalid video URL (must be http/https)')
-  }
-  return raw
 }
 
 function computeStatus(quantityAvailable: number, threshold: number): string {
@@ -167,16 +119,11 @@ async function applyDeviceUpdate(
   device: DeviceRow,
   quantity: number | null,
   price: number | null,
-  images: string[] | null,
-  videoUrl: string | null
 ): Promise<void> {
   const quantityChanged = quantity !== null && quantity !== device.quantity_available
   const priceChanged = price !== null && price !== device.price_ngn
-  const imagesChanged = images !== null && !arraysEqual(images, device.image_urls ?? [])
-  // A blank video cell means "no change"; a non-empty URL replaces the value
-  const videoChanged = videoUrl !== null && videoUrl !== (device.video_url ?? '')
 
-  if (!quantityChanged && !priceChanged && !imagesChanged && !videoChanged) return
+  if (!quantityChanged && !priceChanged) return
 
   if (quantity !== null && quantity < 0) {
     throw new Error('quantity cannot be negative')
@@ -184,8 +131,6 @@ async function applyDeviceUpdate(
 
   const newQuantity = quantityChanged ? (quantity as number) : device.quantity_available
   const newPrice = priceChanged ? (price as number) : device.price_ngn
-  const newImages = imagesChanged ? (images as string[]) : device.image_urls ?? []
-  const newVideoUrl = videoChanged ? videoUrl : device.video_url ?? null
   const newStatus = computeStatus(newQuantity, ctx.threshold)
 
   const { error: updateError } = await ctx.supabase
@@ -193,8 +138,6 @@ async function applyDeviceUpdate(
     .update({
       quantity_available: newQuantity,
       price_ngn: newPrice,
-      image_urls: newImages,
-      video_url: newVideoUrl,
       status: newStatus,
       updated_at: ctx.nowIso,
     })
@@ -211,7 +154,6 @@ async function applyDeviceUpdate(
       reference_type: 'sheet_sync',
     })
     if (movementError) {
-      // Non-fatal: the inventory itself was updated
       console.error('[sheet-sync] stock_movements insert failed:', movementError.message)
     }
   }
@@ -222,26 +164,14 @@ async function applyDeviceUpdate(
     before: {
       quantity_available: device.quantity_available,
       price_ngn: device.price_ngn,
-      image_urls: device.image_urls,
-      video_url: device.video_url,
       status: device.status,
     },
     after: {
       quantity_available: newQuantity,
       price_ngn: newPrice,
-      image_urls: newImages,
-      video_url: newVideoUrl,
       status: newStatus,
     },
   })
-}
-
-function arraysEqual(a: string[], b: string[]): boolean {
-  if (a.length !== b.length) return false
-  for (let i = 0; i < a.length; i++) {
-    if (a[i] !== b[i]) return false
-  }
-  return true
 }
 
 /** Creates a new device SKU from a sheet row that matched no existing device. */
@@ -254,8 +184,6 @@ async function createDeviceFromSheet(
     grade: Grade
     quantity: number
     price: number
-    images: string[]
-    videoUrl: string | null
   }
 ): Promise<DeviceRow> {
   const { data: inserted, error } = await ctx.supabase
@@ -269,12 +197,10 @@ async function createDeviceFromSheet(
       quantity_available: input.quantity,
       quantity_reserved: 0,
       price_ngn: input.price,
-      image_urls: input.images,
-      video_url: input.videoUrl,
       status: computeStatus(input.quantity, ctx.threshold),
     })
     .select(
-      'id, model, storage_capacity, series, grade, quantity_available, quantity_reserved, price_ngn, status, image_urls, video_url'
+      'id, model, storage_capacity, series, grade, quantity_available, quantity_reserved, price_ngn, status'
     )
     .single()
 
@@ -335,7 +261,7 @@ export async function runSheetInventorySync(adminId: string | null = null): Prom
   const { data: deviceData, error: deviceError } = await supabase
     .from('devices')
     .select(
-      'id, model, storage_capacity, series, grade, quantity_available, quantity_reserved, price_ngn, status, image_urls, video_url'
+      'id, model, storage_capacity, series, grade, quantity_available, quantity_reserved, price_ngn, status'
     )
     .neq('status', 'Archived')
 
@@ -367,7 +293,7 @@ export async function runSheetInventorySync(adminId: string | null = null): Prom
   for (let i = 0; i < snapshot.values.length; i++) {
     const row = snapshot.values[i] ?? []
     const sheetRowNumber = i + 2
-    const [modelCell, storageCell, seriesCell, gradeCell, quantityCell, priceCell, deviceIdCell, , , , imagesCell, videoCell] = row
+    const [modelCell, storageCell, seriesCell, gradeCell, quantityCell, priceCell, deviceIdCell] = row
 
     const model = (modelCell ?? '').trim()
     const storage = (storageCell ?? '').trim()
@@ -376,23 +302,16 @@ export async function runSheetInventorySync(adminId: string | null = null): Prom
     const quantity = toInt(quantityCell)
     const price = toInt(priceCell)
     const deviceId = (deviceIdCell ?? '').trim()
-    // Column L/M parsing — invalid URLs throw inside the try block below
-    // and are reported as per-row errors without aborting the run.
-    let images: string[] | null = null
-    let videoUrl: string | null = null
 
     const syncStamp = nowIso.replace('T', ' ').slice(0, 19) + 'Z'
 
     // Blank rows: keep system columns blank
-    if (model === '' && storage === '' && deviceId === '' && (imagesCell ?? '').trim() === '' && (videoCell ?? '').trim() === '') {
+    if (model === '' && storage === '' && deviceId === '') {
       writeBack.push(['', '', '', '', ''])
       continue
     }
 
     try {
-      images = parseImageUrls(imagesCell)
-      videoUrl = parseVideoUrl(videoCell)
-
       // 1. Match by device_id when the cell holds a valid UUID
       let device: DeviceRow | undefined
       if (deviceId && UUID_REGEX.test(deviceId)) {
@@ -410,14 +329,7 @@ export async function runSheetInventorySync(adminId: string | null = null): Prom
             throw new Error('new SKU rows require series, grade, quantity >= 0 and price > 0')
           }
           device = await createDeviceFromSheet(ctx, {
-            model,
-            storage,
-            series,
-            grade,
-            quantity,
-            price,
-            images: images ?? [],
-            videoUrl,
+            model, storage, series, grade, quantity, price,
           })
           summary.devices_created += 1
         } else if (candidates.length > 1) {
@@ -436,7 +348,7 @@ export async function runSheetInventorySync(adminId: string | null = null): Prom
       }
 
       // Apply sheet edits for existing devices
-      await applyDeviceUpdate(ctx, device, quantity, price, images, videoUrl)
+      await applyDeviceUpdate(ctx, device, quantity, price)
       summary.devices_updated += 1
       seenDeviceIds.add(device.id)
 
@@ -479,8 +391,6 @@ export async function runSheetInventorySync(adminId: string | null = null): Prom
       device.status,
       'synced',
       nowIso,
-      (device.image_urls ?? []).join(', '),
-      device.video_url ?? '',
     ])
   }
   if (missingRows.length > 0) {

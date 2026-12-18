@@ -19,7 +19,7 @@
  * Requirements: 7.5
  */
 
-import { createClient } from 'https://esm.sh/@supabase/supabase-js@2'
+import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.45.4'
 
 // ---------------------------------------------------------------------------
 // Types

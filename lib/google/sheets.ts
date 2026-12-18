@@ -30,8 +30,8 @@ import { getGoogleAuthClient } from './auth'
 
 const TAB = 'Inventory'
 
-/** Full data range read on every sync run (row 1 is the header). */
-const READ_RANGE = `${TAB}!A2:M`
+/** Full data range — columns A–K, up to 10,000 rows. Header in row 1. */
+const READ_RANGE = `${TAB}!A1:K10000`
 
 /** Write-back range for the system-owned G–K columns. */
 function writeBackRange(rowCount: number): string {
@@ -72,8 +72,10 @@ export async function readInventorySheet(): Promise<InventorySheetSnapshot> {
   })
 
   const values = (response.data.values ?? []) as string[][]
+  // Row 0 is the header — drop it so callers always get data rows only
+  const dataRows = values.length > 0 ? values.slice(1) : []
 
-  return { values, lastRow: values.length + 1 }
+  return { values: dataRows, lastRow: dataRows.length + 1 }
 }
 
 /**

@@ -16,7 +16,7 @@
  * Requirements: 8.4
  */
 
-import { createClient } from 'https://esm.sh/@supabase/supabase-js@2'
+import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.45.4'
 
 // ---------------------------------------------------------------------------
 // Types
@@ -298,16 +298,14 @@ Deno.serve(async (_req: Request): Promise<Response> => {
   // -------------------------------------------------------------------------
   await supabase
     .from('workflows')
-    .insert({
+    .upsert({
       name: 'dispatch-emailer',
       trigger_type: 'event',
       category: 'communications',
       cron_expression: null,
       status: 'Active',
       is_paused: false,
-    })
-    .onConflict('name')
-    .ignore()
+    }, { onConflict: 'name', ignoreDuplicates: true })
 
   const { data: workflowRow } = await supabase
     .from('workflows')
@@ -481,9 +479,6 @@ Deno.serve(async (_req: Request): Promise<Response> => {
           error_stack: errorStack,
         })
         .eq('id', runId)
-        .catch(() => {
-          // best-effort
-        })
     }
 
     if (workflowId) {
@@ -494,9 +489,6 @@ Deno.serve(async (_req: Request): Promise<Response> => {
           last_run_duration_ms: durationMs,
         })
         .eq('id', workflowId)
-        .catch(() => {
-          // best-effort
-        })
     }
 
     return new Response(

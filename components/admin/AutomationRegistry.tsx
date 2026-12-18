@@ -541,9 +541,16 @@ export default function AutomationRegistry() {
 
   async function handleRunAll() {
     if (runningAll) return
-    const triggerable = workflows.filter(w => w.status !== 'Disabled' && !w.is_paused)
+
+    // Only trigger workflows that are visible in the current filtered view,
+    // active, not paused, and not content-discovery (runs via Content Studio only).
+    const CONTENT_STUDIO_ONLY = new Set(['content-discovery', 'topic-discovery'])
+    const triggerable = filtered.filter(
+      w => w.status !== 'Disabled' && !w.is_paused && !CONTENT_STUDIO_ONLY.has(w.name)
+    )
+
     if (triggerable.length === 0) {
-      toast('No active workflows to run.')
+      toast('No triggerable workflows in this view.')
       return
     }
     setRunningAll(true)

@@ -220,17 +220,11 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
     )
   }
 
-  // Content workflows — direct the caller to the Content Studio endpoint
+  // Content workflows — these only run from the Content Studio UI endpoint.
+  // Delete the run row we just inserted (it was never real) and return 422
+  // so callers know to redirect, without leaving a false 'Failed' run in history.
   if (name === 'content-discovery' || name === 'topic-discovery') {
-    await supabase
-      .from('workflow_runs')
-      .update({
-        status: 'Failed',
-        error_message:
-          "Triggered via Content Studio ('Run discovery now') — this workflow runs inside Next.js, not as an Edge Function",
-        completed_at: new Date().toISOString(),
-      })
-      .eq('id', run.id)
+    await supabase.from('workflow_runs').delete().eq('id', run.id)
 
     return NextResponse.json(
       {
@@ -243,7 +237,7 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
 
   // Edge Function-backed workflows — invoke by name
   try {
-    const { error: invokeError } = await supabase.functions.invoke(name, {
+    const { data: invokeData, error: invokeError } = await supabase.functions.invoke(name, {
       body: {
         workflow_run_id: run.id,
         triggered_by_admin: adminId,
@@ -252,44 +246,70 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
     })
 
     if (invokeError) {
-      // Update the run to Failed so the UI surfaces it immediately
+      // Extract the actual error body from the edge function response if available
+      let edgeErrorMessage = invokeError.message ?? 'Edge Function invocation failed'
+      try {
+        // FunctionsHttpError exposes the response body via .context
+        const context = (invokeError as unknown as { context?: Response }).context
+        if (context && typeof context.json === 'function') {
+          const body = await context.json() as { error?: string; message?: string }
+          if (body?.error) edgeErrorMessage = body.error
+          else if (body?.message) edgeErrorMessage = body.message
+        }
+      } catch {
+        // best-effort — stick with the original message
+      }
+
       await supabase
         .from('workflow_runs')
         .update({
           status: 'Failed',
-          error_message: invokeError.message ?? 'Edge Function invocation failed',
+          error_message: edgeErrorMessage,
           completed_at: new Date().toISOString(),
         })
         .eq('id', run.id)
 
       console.error(
         `[POST /api/automation/workflows/${workflowId}/trigger] Edge Function error:`,
-        invokeError.message
+        edgeErrorMessage
       )
 
-      // Give an actionable hint when the failure looks like a deployment gap
+      // Only hint at deployment when it looks like a 404 / not-found
       const missingDeployment =
-        /not found|404|no function|deployed|unavailable|non-2xx/i.test(invokeError.message)
+        /not found|404|no function|deployed|unavailable/i.test(invokeError.message)
       const hint = missingDeployment
         ? ` — the Edge Function '${name}' may not be deployed to this Supabase project. Deploy it with: supabase functions deploy ${name}`
         : ''
 
       return NextResponse.json(
         {
-          error: 'Workflow triggered but the Edge Function returned an error',
-          details: `${invokeError.message}${hint}`,
+          error: `Edge Function '${name}' returned an error`,
+          details: `${edgeErrorMessage}${hint}`,
           run_id: run.id,
         },
         { status: 502 }
       )
     }
+
+    // Edge function succeeded — it manages its own workflow_runs row internally,
+    // so delete the duplicate 'Running' row we opened above.
+    await supabase.from('workflow_runs').delete().eq('id', run.id)
+
+    void invokeData // acknowledged
   } catch (err) {
-    // Edge Function may not exist in this environment — log and continue.
-    // The run row remains in 'Running' state so admins can inspect it.
+    // Network-level failure (couldn't reach the function at all)
     console.warn(
       `[POST /api/automation/workflows/${workflowId}/trigger] Could not invoke Edge Function '${name}':`,
       err
     )
+    await supabase
+      .from('workflow_runs')
+      .update({
+        status: 'Failed',
+        error_message: err instanceof Error ? err.message : String(err),
+        completed_at: new Date().toISOString(),
+      })
+      .eq('id', run.id)
   }
 
   return NextResponse.json(

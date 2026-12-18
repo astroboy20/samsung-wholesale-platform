@@ -74,6 +74,7 @@ function getYesterdayDate(): string {
 // ---------------------------------------------------------------------------
 
 Deno.serve(async (_req: Request): Promise<Response> => {
+  try {
   const startedAt = new Date()
 
   const supabaseUrl = Deno.env.get('SUPABASE_URL')
@@ -111,16 +112,14 @@ Deno.serve(async (_req: Request): Promise<Response> => {
   // -------------------------------------------------------------------------
   await supabase
     .from('workflows')
-    .insert({
+    .upsert({
       name: 'analytics-aggregate',
       trigger_type: 'scheduled',
       category: 'analytics',
       cron_expression: '0 1 * * *',
       status: 'Active',
       is_paused: false,
-    })
-    .onConflict('name')
-    .ignore()
+    }, { onConflict: 'name', ignoreDuplicates: true })
 
   // Fetch the workflow id
   const { data: workflowRow } = await supabase
@@ -338,36 +337,42 @@ Deno.serve(async (_req: Request): Promise<Response> => {
     const durationMs = failedAt.getTime() - startedAt.getTime()
 
     if (runId) {
-      await supabase
-        .from('workflow_runs')
-        .update({
-          status: 'Failed',
-          completed_at: failedAt.toISOString(),
-          duration_ms: durationMs,
-          error_message: errorMessage,
-          error_stack: errorStack,
-        })
-        .eq('id', runId)
-        .catch(() => {
-          // best-effort
-        })
+      try {
+        await supabase
+          .from('workflow_runs')
+          .update({
+            status: 'Failed',
+            completed_at: failedAt.toISOString(),
+            duration_ms: durationMs,
+            error_message: errorMessage,
+            error_stack: errorStack,
+          })
+          .eq('id', runId)
+      } catch { /* best-effort */ }
     }
 
     if (workflowId) {
-      await supabase
-        .from('workflows')
-        .update({
-          last_run_at: failedAt.toISOString(),
-          last_run_duration_ms: durationMs,
-        })
-        .eq('id', workflowId)
-        .catch(() => {
-          // best-effort
-        })
+      try {
+        await supabase
+          .from('workflows')
+          .update({
+            last_run_at: failedAt.toISOString(),
+            last_run_duration_ms: durationMs,
+          })
+          .eq('id', workflowId)
+      } catch { /* best-effort */ }
     }
 
     return new Response(
       JSON.stringify({ ok: false, error: errorMessage }),
+      { status: 500, headers: { 'Content-Type': 'application/json' } },
+    )
+  }
+  } catch (outerErr: unknown) {
+    // Top-level safety net — catches anything that escapes the inner try/catch
+    const msg = outerErr instanceof Error ? outerErr.message : String(outerErr)
+    return new Response(
+      JSON.stringify({ ok: false, error: `Unhandled error: ${msg}` }),
       { status: 500, headers: { 'Content-Type': 'application/json' } },
     )
   }
