@@ -99,20 +99,34 @@ async function callOpenAI(prompt: string, maxTokens = 2000): Promise<string> {
   }
   if (process.env.GEMINI_API_KEY) {
     const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent?key=${apiKey}`
-    const response = await fetch(url, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        contents: [{ parts: [{ text: prompt }] }],
-        generationConfig: { maxOutputTokens: Math.min(maxTokens * 2, 8192), temperature: 0.7 },
-      }),
-    })
-    const data = (await response.json()) as {
-      candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>
-      error?: { message?: string }
+    // Retry up to 3 times with exponential backoff for rate limit errors
+    for (let attempt = 1; attempt <= 3; attempt++) {
+      const response = await fetch(url, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          contents: [{ parts: [{ text: prompt }] }],
+          generationConfig: { maxOutputTokens: Math.min(maxTokens * 2, 8192), temperature: 0.7 },
+        }),
+      })
+      const data = (await response.json()) as {
+        candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>
+        error?: { message?: string; code?: number }
+      }
+      if (data.error) {
+        const isRateLimit = data.error.code === 429 || /quota|rate/i.test(data.error.message ?? '')
+        console.warn(`[generateArticle] Gemini error (attempt ${attempt}):`, data.error.message)
+        if (isRateLimit && attempt < 3) {
+          await new Promise(r => setTimeout(r, attempt * 5000))
+          continue
+        }
+        return ''
+      }
+      const parts = data.candidates?.[0]?.content?.parts ?? []
+      const textPart = parts.find((p: {text?: string}) => typeof p.text === 'string' && p.text.length > 0)
+      return textPart?.text ?? ''
     }
-    if (data.error) console.warn('[generateArticle] Gemini error:', data.error.message)
-    const parts = data.candidates?.[0]?.content?.parts ?? []; const textPart = parts.find((p: {text?: string}) => typeof p.text === 'string' && p.text.length > 0); return textPart?.text ?? ''
+    return ''
   }
   const response = await fetch('https://api.openai.com/v1/chat/completions', {
     method: 'POST',
@@ -213,61 +227,62 @@ export async function generateArticle(ideaId: string): Promise<string> {
     )
   }
 
-  // 4. Build article generation prompt
-  const prompt = `You are a senior content writer for Boadel Mobile, a B2B wholesale Samsung smartphone supplier in Nigeria.
+  // 4a. Generate metadata + FAQs (small, reliable response)
+  const metaPrompt = `You are a content writer for Boadel Mobile, a B2B wholesale Samsung supplier in Nigeria.
 
-ARTICLE TOPIC: ${idea.title}
+TOPIC: ${idea.title}
 PRIMARY KEYWORD: ${idea.primaryKeyword}
-SECONDARY KEYWORDS: ${(idea.secondaryKeywords ?? []).join(', ')}
 TARGET AUDIENCE: ${idea.targetAudience}
 SEARCH INTENT: ${idea.searchIntent}
 
-ARTICLE OUTLINE TO FOLLOW:
-${JSON.stringify(idea.articleOutline ?? [], null, 2)}
-
-AEO QUESTIONS TO ANSWER:
-${(idea.aeoQuestions ?? []).join('\n')}
-
-LIVE INVENTORY CONTEXT (use this data, do NOT fabricate prices or stock counts):
-${inventoryContext || '(No inventory data available — use general language only)'}
-
-SOURCE MATERIAL:
-${sourceContent || '(No source material available)'}
-
-Write a complete blog article following the outline above. Requirements:
-- Minimum 450 words
-- Include at least one internal link using format [link text](/wholesale-stock) or [link text](/request-quote)
-- Use the primary keyword naturally 2-3 times
-- Write a compelling meta title (50-60 chars) and meta description (130-155 chars)
-- Include 3 FAQs at the end
-- Write for wholesale buyers making bulk purchasing decisions
-- IMPORTANT: Only mention specific prices or stock counts if they appear in the LIVE INVENTORY CONTEXT above. Otherwise, use general language like "competitively priced" or "available in bulk".
-
-Return JSON with this exact shape:
+Return ONLY this JSON object, no markdown, no code fences:
 {
-  "title": "Article title",
-  "excerpt": "2-3 sentence summary for blog listing",
-  "metaTitle": "SEO meta title",
-  "metaDescription": "SEO meta description",
+  "title": "Article title (keep under 70 chars)",
+  "excerpt": "One sentence summary for blog listing",
+  "metaTitle": "SEO meta title (50-60 chars)",
+  "metaDescription": "SEO meta description (130-155 chars)",
   "estimatedReadTimeMin": 5,
-  "body": [
-    { "_type": "block", "style": "h2", "children": [{ "_type": "span", "text": "Section heading" }] },
-    { "_type": "block", "style": "normal", "children": [{ "_type": "span", "text": "Paragraph text. <a href='/wholesale-stock'>View our stock</a>" }] }
-  ],
   "faqs": [
-    { "question": "Q1?", "answer": "A1." }
+    { "question": "Q1?", "answer": "A1 in 1-2 sentences." },
+    { "question": "Q2?", "answer": "A2 in 1-2 sentences." },
+    { "question": "Q3?", "answer": "A3 in 1-2 sentences." }
   ]
-}
+}`
 
-Return ONLY the JSON object, no other text.`
+  // 4b. Generate body separately (larger response)
+  const bodyPrompt = `You are a content writer for Boadel Mobile, a B2B wholesale Samsung supplier in Nigeria.
 
-  // 5. Call OpenAI
-  const rawContent = await callOpenAI(prompt, 3000)
-  if (!rawContent) {
-    throw new Error('[generateArticle] Empty response from OpenAI.')
-  }
+Write a blog article body for this topic: ${idea.title}
+PRIMARY KEYWORD: ${idea.primaryKeyword} (use 2-3 times naturally)
+TARGET AUDIENCE: ${idea.targetAudience}
+LIVE INVENTORY: ${inventoryContext || '(use general language, no specific prices)'}
+
+Requirements:
+- 5-6 paragraphs minimum
+- Include H2 headings for each section
+- Include ONE internal link: [View wholesale stock](/wholesale-stock)
+- Do NOT fabricate prices unless they appear in LIVE INVENTORY above
+
+Return ONLY a JSON array of Portable Text blocks, no markdown, no code fences:
+[
+  { "_type": "block", "style": "h2", "children": [{ "_type": "span", "text": "Section heading" }] },
+  { "_type": "block", "style": "normal", "children": [{ "_type": "span", "text": "Paragraph text here." }] }
+]`
+
+  // 5. Call AI sequentially to avoid rate limits on free Gemini tier
+  const rawMeta = await callOpenAI(metaPrompt, 1000)
+  if (!rawMeta) throw new Error('[generateArticle] Empty meta response from AI.')
+
+  // Small delay to avoid rate limiting
+  await new Promise(resolve => setTimeout(resolve, 2000))
+
+  const rawBody = await callOpenAI(bodyPrompt, 4000)
+  if (!rawBody) throw new Error('[generateArticle] Empty body response from AI.')
 
   // 6. Parse response — strip non-ASCII chars Gemini sometimes emits
+  const rawContent = `${rawMeta}|||BODY|||${rawBody}` // unused, kept for type compat
+
+  // 6. Parse meta response
   function cleanJson(raw: string): string {
     return raw
       .replace(/^```(?:json)?\s*/i, '')
@@ -276,22 +291,49 @@ Return ONLY the JSON object, no other text.`
       .trim()
   }
 
-  let parsed: ArticleResponse
-  try {
-    parsed = JSON.parse(cleanJson(rawContent)) as ArticleResponse
-  } catch (err) {
-    const cleaned = cleanJson(rawContent)
-    const lastBrace = cleaned.lastIndexOf('}')
-    if (lastBrace > 0) {
-      try {
-        parsed = JSON.parse(cleaned.slice(0, lastBrace + 1)) as ArticleResponse
-      } catch {
-        throw new Error(`[generateArticle] Failed to parse AI response as JSON: ${String(err)}. Raw: ${rawContent.slice(0, 200)}`)
+  function tryParseJson<T>(raw: string, label: string): T {
+    const cleaned = cleanJson(raw)
+    try {
+      return JSON.parse(cleaned) as T
+    } catch (err) {
+      // Try recovering at last complete boundary
+      const lastBrace = cleaned.lastIndexOf('}')
+      const lastBracket = cleaned.lastIndexOf(']')
+      const boundary = Math.max(lastBrace, lastBracket)
+      if (boundary > 0) {
+        const closing = cleaned[boundary] === '}' ? '}' : ']'
+        try {
+          return JSON.parse(cleaned.slice(0, boundary + 1) + (closing === '}' ? '' : '')) as T
+        } catch { /* fall through */ }
       }
-    } else {
-      throw new Error(`[generateArticle] Failed to parse AI response as JSON: ${String(err)}`)
+      throw new Error(`${label}: ${String(err)}. Raw: ${raw.slice(0, 200)}`)
     }
   }
+
+  interface MetaResponse {
+    title: string
+    excerpt: string
+    metaTitle: string
+    metaDescription: string
+    estimatedReadTimeMin: number
+    faqs: Array<{ question: string; answer: string; _key?: string }>
+  }
+
+  const meta = tryParseJson<MetaResponse>(rawMeta, '[generateArticle] Failed to parse meta')
+  const bodyBlocks = tryParseJson<ArticleResponse['body']>(rawBody, '[generateArticle] Failed to parse body')
+
+  // Merge into the shape the rest of the code expects
+  const parsed: ArticleResponse = {
+    title: meta.title,
+    excerpt: meta.excerpt,
+    metaTitle: meta.metaTitle,
+    metaDescription: meta.metaDescription,
+    estimatedReadTimeMin: meta.estimatedReadTimeMin ?? 5,
+    body: Array.isArray(bodyBlocks) ? bodyBlocks : [],
+    faqs: meta.faqs ?? [],
+  }
+
+  void rawContent // suppress unused warning
 
   // 7. Create the blogPost document in Sanity
   const nanoid = () => Math.random().toString(36).slice(2, 10)
