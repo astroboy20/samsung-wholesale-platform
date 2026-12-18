@@ -87,14 +87,12 @@ export function ArticlePage({
             </div>
           )}
 
-          <div className="article-reading-layout">
-            <div className="article-content prose">
-              {portableTextBody && portableTextBody.length > 0 ? (
-                <PortableText value={portableTextBody} />
-              ) : (
-                <div dangerouslySetInnerHTML={{ __html: article.body_md }} />
-              )}
-            </div>
+          <div className="article-content prose">
+            {portableTextBody && portableTextBody.length > 0 ? (
+              <PortableText value={portableTextBody} />
+            ) : (
+              <div dangerouslySetInnerHTML={{ __html: article.body_md }} />
+            )}
           </div>
         </FadeUp>
 

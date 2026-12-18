@@ -1,5 +1,15 @@
+import path from 'node:path'
+import { fileURLToPath } from 'node:url'
+
 /** @type {import('next').NextConfig} */
 const nextConfig = {
+  turbopack: {
+    // Pin the Turbopack root to this project directory. Without this,
+    // Turbopack walks up and adopts C:\Users\dell\Desktop as the root
+    // because of the stray package-lock.json sitting there, which breaks
+    // the sandboxed PostCSS loader subprocess for app/globals.css.
+    root: path.dirname(fileURLToPath(import.meta.url)),
+  },
   typescript: {
     ignoreBuildErrors: true,
   },
