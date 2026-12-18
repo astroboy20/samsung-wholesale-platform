@@ -143,12 +143,31 @@ Return ONLY the JSON object, no other text.`
     throw new Error('[generateBrief] Empty response from OpenAI.')
   }
 
-  // 5. Parse response
+  // 5. Parse response — strip non-ASCII chars that Gemini sometimes emits
+  function cleanJson(raw: string): string {
+    return raw
+      .replace(/^```(?:json)?\s*/i, '')
+      .replace(/\s*```$/, '')
+      .replace(/[^\x20-\x7E\n\r\t]/g, ' ')
+      .trim()
+  }
+
   let parsed: BriefResponse
   try {
-    parsed = JSON.parse(rawContent) as BriefResponse
+    parsed = JSON.parse(cleanJson(rawContent)) as BriefResponse
   } catch (err) {
-    throw new Error(`[generateBrief] Failed to parse OpenAI response as JSON: ${String(err)}`)
+    // Try recovering truncated JSON at last complete object
+    const cleaned = cleanJson(rawContent)
+    const lastBrace = cleaned.lastIndexOf('}')
+    if (lastBrace > 0) {
+      try {
+        parsed = JSON.parse(cleaned.slice(0, lastBrace + 1) + '}') as BriefResponse
+      } catch {
+        throw new Error(`[generateBrief] Failed to parse AI response as JSON: ${String(err)}. Raw: ${rawContent.slice(0, 200)}`)
+      }
+    } else {
+      throw new Error(`[generateBrief] Failed to parse AI response as JSON: ${String(err)}`)
+    }
   }
 
   // 6. Patch the Sanity contentIdea document

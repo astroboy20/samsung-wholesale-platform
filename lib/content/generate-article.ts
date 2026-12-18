@@ -267,14 +267,30 @@ Return ONLY the JSON object, no other text.`
     throw new Error('[generateArticle] Empty response from OpenAI.')
   }
 
-  // 6. Parse response
+  // 6. Parse response — strip non-ASCII chars Gemini sometimes emits
+  function cleanJson(raw: string): string {
+    return raw
+      .replace(/^```(?:json)?\s*/i, '')
+      .replace(/\s*```$/, '')
+      .replace(/[^\x20-\x7E\n\r\t]/g, ' ')
+      .trim()
+  }
+
   let parsed: ArticleResponse
   try {
-    parsed = JSON.parse(rawContent) as ArticleResponse
+    parsed = JSON.parse(cleanJson(rawContent)) as ArticleResponse
   } catch (err) {
-    throw new Error(
-      `[generateArticle] Failed to parse OpenAI response as JSON: ${String(err)}`
-    )
+    const cleaned = cleanJson(rawContent)
+    const lastBrace = cleaned.lastIndexOf('}')
+    if (lastBrace > 0) {
+      try {
+        parsed = JSON.parse(cleaned.slice(0, lastBrace + 1)) as ArticleResponse
+      } catch {
+        throw new Error(`[generateArticle] Failed to parse AI response as JSON: ${String(err)}. Raw: ${rawContent.slice(0, 200)}`)
+      }
+    } else {
+      throw new Error(`[generateArticle] Failed to parse AI response as JSON: ${String(err)}`)
+    }
   }
 
   // 7. Create the blogPost document in Sanity
