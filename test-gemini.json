@@ -1,0 +1,4 @@
+{
+  "contents": [{"parts": [{"text": "Propose 3 blog topics for a Nigerian Samsung wholesale business targeting African importers. Return ONLY a JSON array, no markdown, no code fences:\n[{\"title\":\"string\",\"summary\":\"string\",\"primaryKeyword\":\"string\",\"searchIntent\":\"string\",\"targetAudience\":\"string\",\"sourceDocumentSnippets\":[]}]"}]}],
+  "generationConfig": {"maxOutputTokens": 800, "temperature": 0.7}
+}

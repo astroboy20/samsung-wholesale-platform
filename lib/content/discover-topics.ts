@@ -261,13 +261,27 @@ Return ONLY the JSON array, no other text.`
       return result
     }
   } catch (err) {
-    result.errors.push(
-      `Failed to parse AI response as JSON: ${err instanceof Error ? err.message : String(err)}`
-    )
-    return result
+    // Gemini sometimes wraps JSON in markdown code fences — strip them
+    const stripped = rawContent.replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/, '').trim()
+    try {
+      candidates = JSON.parse(stripped) as AiCandidateTopic[]
+      if (!Array.isArray(candidates)) {
+        result.errors.push('AI response was not a JSON array.')
+        return result
+      }
+    } catch {
+      result.errors.push(
+        `Failed to parse AI response as JSON: ${err instanceof Error ? err.message : String(err)}. Raw: ${rawContent.slice(0, 200)}`
+      )
+      return result
+    }
   }
 
   result.proposed = candidates.length
+
+  // When there are no source documents, evidenceQuality is always 0,
+  // so lower the threshold accordingly (max possible score without docs = 18)
+  const scoreThreshold = sourceDocContent.length > 0 ? 15 : 8
 
   // -------------------------------------------------------------------------
   // Step 5: Score and filter candidates
@@ -303,7 +317,7 @@ Return ONLY the JSON array, no other text.`
 
     if (isDuplicate) {
       result.skippedDuplicate++
-    } else if (scoreResult.score < 15) {
+    } else if (scoreResult.score < scoreThreshold) {
       result.skippedLowScore++
     }
 
@@ -318,7 +332,7 @@ Return ONLY the JSON array, no other text.`
   // Step 6: Process top 2 qualifying topics
   // -------------------------------------------------------------------------
   const qualifying = scored
-    .filter((c) => !c.isDuplicate && c.score >= 15)
+    .filter((c) => !c.isDuplicate && c.score >= scoreThreshold)
     .sort((a, b) => b.score - a.score)
     .slice(0, 2)
 
