@@ -55,7 +55,7 @@ async function callOpenAI(prompt: string, maxTokens = 2000): Promise<string> {
       error?: { message?: string }
     }
     if (data.error) console.warn('[generateBrief] Gemini error:', data.error.message)
-    const parts = data.candidates?.[0]?.content?.parts ?? []; const textPart = parts.find((p: {text?: string; thoughtSignature?: string}) => p.text && !p.thoughtSignature); return textPart?.text ?? ''
+    const parts = data.candidates?.[0]?.content?.parts ?? []; const textPart = parts.find((p: {text?: string}) => typeof p.text === 'string' && p.text.length > 0); return textPart?.text ?? ''
   }
   const response = await fetch('https://api.openai.com/v1/chat/completions', {
     method: 'POST',

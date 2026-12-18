@@ -100,7 +100,7 @@ async function callOpenAI(prompt: string, maxTokens = 2000): Promise<string> {
       return result
     }
     const parts = data.candidates?.[0]?.content?.parts ?? []
-    const textPart = parts.find((p: {text?: string; thoughtSignature?: string}) => p.text && !p.thoughtSignature)
+    const textPart = parts.find((p: {text?: string}) => typeof p.text === 'string' && p.text.length > 0)
     const text = textPart?.text ?? ''
     if (!text) console.warn('[discover-topics] Gemini returned no text. Full response:', JSON.stringify(data).slice(0, 300))
     return text
