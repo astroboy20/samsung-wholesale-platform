@@ -73,13 +73,13 @@ async function callOpenAI(prompt: string, maxTokens = 2000): Promise<string> {
 
   // Gemini API
   if (process.env.GEMINI_API_KEY) {
-    const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-flash-latest:generateContent?key=${apiKey}`
+    const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent?key=${apiKey}`
     const response = await fetch(url, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         contents: [{ parts: [{ text: prompt }] }],
-        generationConfig: { maxOutputTokens: Math.min(maxTokens * 2, 8192), temperature: 0.7 }, thinkingConfig: { thinkingBudget: 0 },
+        generationConfig: { maxOutputTokens: Math.min(maxTokens * 2, 8192), temperature: 0.7 },
       }),
     })
     const data = (await response.json()) as {
@@ -249,19 +249,19 @@ Return a JSON array with this exact shape:
 Return ONLY the JSON array. No markdown. No code fences. No explanation.`
 
   let candidates: AiCandidateTopic[] = []
-  const rawContent = await callOpenAI(prompt, 4000)
+  const rawContent = await callOpenAI(prompt, 8000)
 
   if (!rawContent) {
     result.errors.push('AI returned an empty response — check API key and quota.')
     return result
   }
 
-  // Strip markdown code fences and non-ASCII characters that break JSON.parse
+  // Strip markdown code fences, non-ASCII chars, and control chars that break JSON.parse
   function cleanJson(raw: string): string {
     return raw
       .replace(/^```(?:json)?\s*/i, '')
       .replace(/\s*```$/, '')
-      .replace(/[\u0080-\uFFFF]/g, ' ')
+      .replace(/[^\x20-\x7E\n\r\t]/g, ' ') // keep only printable ASCII
       .trim()
   }
 
@@ -271,23 +271,33 @@ Return ONLY the JSON array. No markdown. No code fences. No explanation.`
       result.errors.push('AI response was not a JSON array.')
       return result
     }
-  } catch (err) {
-    // Second attempt: try to extract a complete JSON array by finding the last ]
+  } catch {
+    // Truncated response — find the last complete object by scanning for "},{"
     const cleaned = cleanJson(rawContent)
-    const lastBracket = cleaned.lastIndexOf(']')
-    if (lastBracket > 0) {
+    let recovered = false
+
+    // Try: truncate at last complete object boundary
+    const lastCompleteObj = cleaned.lastIndexOf('},')
+    if (lastCompleteObj > 0) {
       try {
-        candidates = JSON.parse(cleaned.slice(0, lastBracket + 1)) as AiCandidateTopic[]
-      } catch {
-        result.errors.push(
-          `Failed to parse AI response as JSON: ${err instanceof Error ? err.message : String(err)}. Raw: ${rawContent.slice(0, 300)}`
-        )
-        return result
+        candidates = JSON.parse(cleaned.slice(0, lastCompleteObj + 1) + ']') as AiCandidateTopic[]
+        if (Array.isArray(candidates)) recovered = true
+      } catch { /* try next */ }
+    }
+
+    // Try: truncate at last closing brace
+    if (!recovered) {
+      const lastBrace = cleaned.lastIndexOf('}')
+      if (lastBrace > 0) {
+        try {
+          candidates = JSON.parse(cleaned.slice(0, lastBrace + 1) + ']') as AiCandidateTopic[]
+          if (Array.isArray(candidates)) recovered = true
+        } catch { /* give up */ }
       }
-    } else {
-      result.errors.push(
-        `Failed to parse AI response as JSON: ${err instanceof Error ? err.message : String(err)}. Raw: ${rawContent.slice(0, 300)}`
-      )
+    }
+
+    if (!recovered) {
+      result.errors.push(`Failed to parse AI response. Raw: ${rawContent.slice(0, 300)}`)
       return result
     }
   }
