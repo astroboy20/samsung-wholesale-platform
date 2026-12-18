@@ -65,20 +65,35 @@ function getNextWeekday(dayOfWeek: 2 | 5): Date {
 }
 
 async function callOpenAI(prompt: string, maxTokens = 2000): Promise<string> {
-  const apiKey = process.env.OPENAI_API_KEY
+  const apiKey = process.env.GEMINI_API_KEY ?? process.env.OPENAI_API_KEY
   if (!apiKey) {
-    console.warn(
-      '[discover-topics] OPENAI_API_KEY is not set; cannot call AI provider.'
-    )
+    console.warn('[discover-topics] No AI API key set; cannot call AI provider.')
     return ''
   }
 
+  // Gemini API
+  if (process.env.GEMINI_API_KEY) {
+    const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash:generateContent?key=${apiKey}`
+    const response = await fetch(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        contents: [{ parts: [{ text: prompt }] }],
+        generationConfig: { maxOutputTokens: maxTokens, temperature: 0.7 },
+      }),
+    })
+    const data = (await response.json()) as {
+      candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>
+      error?: { message?: string }
+    }
+    if (data.error) console.warn('[discover-topics] Gemini error:', data.error.message)
+    return data.candidates?.[0]?.content?.parts?.[0]?.text ?? ''
+  }
+
+  // OpenAI fallback
   const response = await fetch('https://api.openai.com/v1/chat/completions', {
     method: 'POST',
-    headers: {
-      Authorization: `Bearer ${apiKey}`,
-      'Content-Type': 'application/json',
-    },
+    headers: { Authorization: `Bearer ${apiKey}`, 'Content-Type': 'application/json' },
     body: JSON.stringify({
       model: 'gpt-4o-mini',
       messages: [{ role: 'user', content: prompt }],
@@ -86,7 +101,6 @@ async function callOpenAI(prompt: string, maxTokens = 2000): Promise<string> {
       max_tokens: maxTokens,
     }),
   })
-
   const data = (await response.json()) as {
     choices?: Array<{ message?: { content?: string } }>
   }
@@ -198,8 +212,8 @@ export async function runWeeklyContentDiscovery(): Promise<DiscoveryResult> {
   // -------------------------------------------------------------------------
   // Step 4: Build AI prompt and call AI provider
   // -------------------------------------------------------------------------
-  if (!process.env.OPENAI_API_KEY) {
-    console.warn('[discover-topics] OPENAI_API_KEY is not set; returning early.')
+  if (!process.env.GEMINI_API_KEY && !process.env.OPENAI_API_KEY) {
+    console.warn('[discover-topics] No AI API key set; returning early.')
     return result
   }
 
