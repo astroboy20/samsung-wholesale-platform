@@ -87,7 +87,7 @@ async function callOpenAI(prompt: string, maxTokens = 2000): Promise<string> {
       error?: { message?: string }
     }
     if (data.error) console.warn('[discover-topics] Gemini error:', data.error.message)
-    return data.candidates?.[0]?.content?.parts?.[0]?.text ?? ''
+    const parts = data.candidates?.[0]?.content?.parts ?? []; const textPart = parts.find((p: {text?: string; thoughtSignature?: string}) => p.text && !p.thoughtSignature); return textPart?.text ?? ''
   }
 
   // OpenAI fallback
