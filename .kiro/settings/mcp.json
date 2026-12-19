@@ -1,0 +1,27 @@
+{
+  "mcpServers": {
+    "supabase": {
+      "type": "http",
+      "url": "https://mcp.supabase.com/mcp?project_ref=vawtbzrbrjnsjwkxqssq",
+      "disabled": false,
+      "autoApprove": []
+    },
+    "sanity": {
+      "type": "http",
+      "url": "https://mcp.sanity.io/mcp",
+      "headers": {
+        "Authorization": "Bearer skXwEmt8ismTbr8GT3KatjZz5RXCBo165jpmP8s2ALYVDCRWtbn6OdrfcMeveaLFr8nVfbm3FaHrkne2hD7xZZNBG54kVsF5ffxeylXL8KdTpuIP0gTLNEKey3PfhyAw4k15AGYdHJowgRI2u6GzuOL32bcit4zEHeaQ9p1sIGz8dJqvBlKe"
+      },
+      "disabled": false,
+      "autoApprove": []
+    },
+    "google-suite": {
+      "command": "node",
+      "args": [
+        "C:\\Users\\dell\\Desktop\\boadelbusinessventures\\google-suite-mcp\\dist\\index.js"
+      ],
+      "disabled": false,
+      "autoApprove": []
+    }
+  }
+}
