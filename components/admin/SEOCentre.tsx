@@ -35,6 +35,57 @@ import {
 import { toast } from 'sonner'
 
 // ---------------------------------------------------------------------------
+// Skeleton helpers
+// ---------------------------------------------------------------------------
+
+const SHIMMER: React.CSSProperties = {
+  background: 'linear-gradient(90deg,#eef1f5 25%,#e2e6ec 50%,#eef1f5 75%)',
+  backgroundSize: '200% 100%',
+  animation: 'skeleton-shimmer 1.4s ease-in-out infinite',
+  borderRadius: 4,
+}
+
+function SkeletonRow({ cols = 5 }: { cols?: number }) {
+  const widths = [220, 80, 60, 70, 60]
+  return (
+    <tr aria-hidden>
+      {Array.from({ length: cols }).map((_, i) => (
+        <td key={i} style={{ padding: '10px 10px', borderBottom: '1px solid #f1f5f9' }}>
+          <div style={{ ...SHIMMER, height: 9, width: widths[i] ?? 60 }} />
+        </td>
+      ))}
+    </tr>
+  )
+}
+
+function SkeletonTable({ rows = 6, cols = 5 }: { rows?: number; cols?: number }) {
+  return (
+    <div style={{ overflowX: 'auto' }}>
+      <table style={{ width: '100%', borderCollapse: 'collapse' }}>
+        <tbody>
+          {Array.from({ length: rows }).map((_, i) => (
+            <SkeletonRow key={i} cols={cols} />
+          ))}
+        </tbody>
+      </table>
+    </div>
+  )
+}
+
+function SkeletonStatStrip() {
+  return (
+    <div className="seo-stat-strip">
+      {[160, 120, 90, 100, 130, 110].map((w, i) => (
+        <div key={i} className="seo-stat-card" style={{ borderTop: '3px solid #e2e8f0' }}>
+          <div style={{ ...SHIMMER, height: 9, width: 80, marginBottom: 8 }} />
+          <div style={{ ...SHIMMER, height: 18, width: w }} />
+        </div>
+      ))}
+    </div>
+  )
+}
+
+// ---------------------------------------------------------------------------
 // Types
 // ---------------------------------------------------------------------------
 
@@ -631,11 +682,7 @@ function ContentPerformanceTable({
   loading: boolean
 }) {
   if (loading) {
-    return (
-      <div style={{ padding: 24, textAlign: 'center', color: '#8994a2', fontSize: 10 }}>
-        Loading content performance…
-      </div>
-    )
+    return <SkeletonTable rows={6} cols={6} />
   }
 
   if (data?.error) {
@@ -755,6 +802,20 @@ function ContentPerformanceTable({
 // Date range picker
 // ---------------------------------------------------------------------------
 
+const DATE_INPUT_STYLE: React.CSSProperties = {
+  display: 'block',
+  width: 130,
+  height: 32,
+  padding: '0 8px',
+  borderRadius: 4,
+  border: '1px solid #e2e8f0',
+  fontSize: 10,
+  color: '#1a2332',
+  background: '#fff',
+  lineHeight: '30px',
+  flexShrink: 0,
+}
+
 function DateRangePicker({
   startDate,
   endDate,
@@ -765,9 +826,9 @@ function DateRangePicker({
   onChange: (start: string, end: string) => void
 }) {
   const presets = [
-    { label: '7 days', days: 7 },
-    { label: '28 days', days: 28 },
-    { label: '90 days', days: 90 },
+    { label: 'Last 7 days',  days: 7 },
+    { label: 'Last 28 days', days: 28 },
+    { label: 'Last 90 days', days: 90 },
   ]
 
   function applyPreset(days: number) {
@@ -779,53 +840,57 @@ function DateRangePicker({
   }
 
   return (
-    <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-      {presets.map((p) => (
-        <button
-          key={p.days}
-          type="button"
-          onClick={() => applyPreset(p.days)}
-          style={{
-            padding: '4px 10px',
-            borderRadius: 4,
-            border: '1px solid #e2e8f0',
-            background: '#f9fafb',
-            color: '#4b5563',
-            fontSize: 10,
-            fontWeight: 600,
-            cursor: 'pointer',
-          }}
-        >
-          Last {p.label}
-        </button>
-      ))}
-      <input
-        type="date"
-        value={startDate}
-        max={endDate}
-        onChange={(e) => onChange(e.target.value, endDate)}
-        style={{
-          padding: '4px 8px',
-          borderRadius: 4,
-          border: '1px solid #e2e8f0',
-          fontSize: 10,
-          color: '#1a2332',
-        }}
-      />
-      <span style={{ fontSize: 10, color: '#8994a2' }}>to</span>
-      <input
-        type="date"
-        value={endDate}
-        min={startDate}
-        onChange={(e) => onChange(startDate, e.target.value)}
-        style={{
-          padding: '4px 8px',
-          borderRadius: 4,
-          border: '1px solid #e2e8f0',
-          fontSize: 10,
-          color: '#1a2332',
-        }}
-      />
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 8, alignItems: 'flex-start' }}>
+      {/* Preset buttons */}
+      <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+        {presets.map((p) => (
+          <button
+            key={p.days}
+            type="button"
+            onClick={() => applyPreset(p.days)}
+            style={{
+              height: 30,
+              padding: '0 12px',
+              borderRadius: 4,
+              border: '1px solid #e2e8f0',
+              background: '#f9fafb',
+              color: '#4b5563',
+              fontSize: 10,
+              fontWeight: 600,
+              cursor: 'pointer',
+              whiteSpace: 'nowrap',
+              flexShrink: 0,
+            }}
+          >
+            {p.label}
+          </button>
+        ))}
+      </div>
+
+      {/* Date inputs — compact, fixed height, inline */}
+      <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+        <label style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+          <span style={{ fontSize: 9, fontWeight: 600, color: '#8994a2', whiteSpace: 'nowrap' }}>From</span>
+          <input
+            type="date"
+            value={startDate}
+            max={endDate}
+            onChange={(e) => onChange(e.target.value, endDate)}
+            style={DATE_INPUT_STYLE}
+          />
+        </label>
+        <span style={{ fontSize: 10, color: '#8994a2', flexShrink: 0 }}>→</span>
+        <label style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+          <span style={{ fontSize: 9, fontWeight: 600, color: '#8994a2', whiteSpace: 'nowrap' }}>To</span>
+          <input
+            type="date"
+            value={endDate}
+            min={startDate}
+            onChange={(e) => onChange(startDate, e.target.value)}
+            style={DATE_INPUT_STYLE}
+          />
+        </label>
+      </div>
     </div>
   )
 }
@@ -971,6 +1036,9 @@ export default function SEOCentre() {
   // Tab definitions
   // ---------------------------------------------------------------------------
 
+  // On the image you shared the tab labels wrap badly on mobile.
+  // Using shorter labels (icon-only on xs) is handled via CSS — here we keep
+  // the full labels and let the seo-tab-bar class handle horizontal scroll.
   const tabs = [
     {
       key: 'metrics' as const,
@@ -1057,18 +1125,8 @@ export default function SEOCentre() {
         </div>
       </div>
 
-      {/* ── Date range picker (affects GSC panels) ─────────────────── */}
-      <div
-        style={{
-          display: 'flex',
-          alignItems: 'center',
-          gap: 10,
-          flexWrap: 'wrap',
-        }}
-      >
-        <span style={{ fontSize: 10, fontWeight: 600, color: '#4b5563', flexShrink: 0 }}>
-          Date range:
-        </span>
+      {/* ── Date range picker ──────────────────────────────────────── */}
+      <div>
         <DateRangePicker
           startDate={startDate}
           endDate={endDate}
@@ -1077,13 +1135,7 @@ export default function SEOCentre() {
       </div>
 
       {/* ── Tab bar ────────────────────────────────────────────────── */}
-      <div
-        style={{
-          display: 'flex',
-          borderBottom: '1px solid #e2e8f0',
-          gap: 2,
-        }}
-      >
+      <div className="seo-tab-bar">
         {tabs.map((tab) => {
           const isActive = activeTab === tab.key
           return (
@@ -1148,17 +1200,11 @@ export default function SEOCentre() {
               subtitle={
                 gscData
                   ? `${gscData.dateRange.startDate} → ${gscData.dateRange.endDate} · ${gscData.rows.length} keywords`
-                  : 'Loading…'
+                  : undefined
               }
               accentColor="#3b82f6"
             />
-            {loadingGsc ? (
-              <div style={{ padding: 24, textAlign: 'center', color: '#8994a2', fontSize: 10 }}>
-                Loading GSC data…
-              </div>
-            ) : (
-              <GscMetricsTable rows={gscData?.rows ?? []} />
-            )}
+            {loadingGsc ? <SkeletonTable rows={8} cols={5} /> : <GscMetricsTable rows={gscData?.rows ?? []} />}
           </>
         )}
 
@@ -1168,19 +1214,12 @@ export default function SEOCentre() {
             <SectionHeader
               icon={<Search size={14} />}
               title="Topic Gaps"
-              subtitle="Keywords with &gt;100 impressions but no matching Published Article"
+              subtitle="Keywords with >100 impressions but no matching Published Article"
               accentColor="#f59e0b"
             />
-            {loadingGsc ? (
-              <div style={{ padding: 24, textAlign: 'center', color: '#8994a2', fontSize: 10 }}>
-                Loading topic gaps…
-              </div>
-            ) : (
-              <TopicGapsPanel
-                gaps={gscData?.topicGaps ?? []}
-                onCreateArticle={handleCreateArticle}
-              />
-            )}
+            {loadingGsc
+              ? <SkeletonTable rows={5} cols={4} />
+              : <TopicGapsPanel gaps={gscData?.topicGaps ?? []} onCreateArticle={handleCreateArticle} />}
           </>
         )}
 
@@ -1193,21 +1232,17 @@ export default function SEOCentre() {
               subtitle={
                 healthData
                   ? `${healthData.total} published articles · ${healthData.failingCount} below 80% threshold`
-                  : 'Loading…'
+                  : undefined
               }
               accentColor="#ef4444"
             />
-            {loadingHealth ? (
-              <div style={{ padding: 24, textAlign: 'center', color: '#8994a2', fontSize: 10 }}>
-                Running SEO checks…
-              </div>
-            ) : (
-              <ArticleHealthTable
-                failingArticles={healthData?.failingArticles ?? []}
-                passingArticles={healthData?.passingArticles ?? []}
-                threshold={healthData?.threshold ?? 0.8}
-              />
-            )}
+            {loadingHealth
+              ? <SkeletonTable rows={4} cols={1} />
+              : <ArticleHealthTable
+                  failingArticles={healthData?.failingArticles ?? []}
+                  passingArticles={healthData?.passingArticles ?? []}
+                  threshold={healthData?.threshold ?? 0.8}
+                />}
           </>
         )}
 
@@ -1218,83 +1253,49 @@ export default function SEOCentre() {
               icon={<FileText size={14} />}
               title="Content Performance"
               subtitle={
-                contentPerfData
-                  ? `${contentPerfData.articles.length} published articles · organic impressions and clicks from GSC`
-                  : 'Loading…'
+                contentPerfData && !contentPerfData.error
+                  ? `${contentPerfData.articles.length} articles · organic impressions & clicks from GSC`
+                  : undefined
               }
               accentColor="#22c55e"
             />
-            <ContentPerformanceTable
-              data={contentPerfData}
-              loading={loadingContentPerf}
-            />
+            {loadingContentPerf
+              ? <SkeletonTable rows={6} cols={6} />
+              : <ContentPerformanceTable data={contentPerfData} loading={false} />}
           </>
         )}
       </div>
 
       {/* ── Summary stats strip ────────────────────────────────────── */}
-      {!loading && gscData && healthData && (
-        <div
-          style={{
-            display: 'flex',
-            gap: 12,
-            flexWrap: 'wrap',
-          }}
-        >
+      {loading ? (
+        <SkeletonStatStrip />
+      ) : gscData && healthData ? (
+        <div className="seo-stat-strip">
           {[
-            {
-              label: 'Total Impressions',
-              value: gscData.rows.reduce((s, r) => s + r.impressions, 0).toLocaleString(),
-              color: '#3b82f6',
-            },
-            {
-              label: 'Total Clicks',
-              value: gscData.rows.reduce((s, r) => s + r.clicks, 0).toLocaleString(),
-              color: '#22c55e',
-            },
+            { label: 'Total Impressions', value: gscData.rows.reduce((s, r) => s + r.impressions, 0).toLocaleString(), color: '#3b82f6' },
+            { label: 'Total Clicks',      value: gscData.rows.reduce((s, r) => s + r.clicks, 0).toLocaleString(), color: '#22c55e' },
             {
               label: 'Avg Position',
-              value:
-                gscData.rows.length > 0
-                  ? formatPosition(
-                      gscData.rows.reduce((s, r) => s + r.position, 0) / gscData.rows.length
-                    )
-                  : '—',
+              value: gscData.rows.length > 0
+                ? formatPosition(gscData.rows.reduce((s, r) => s + r.position, 0) / gscData.rows.length)
+                : '—',
               color: '#6366f1',
             },
-            {
-              label: 'Topic Gaps',
-              value: gscData.topicGaps.length.toLocaleString(),
-              color: '#f59e0b',
-            },
-            {
-              label: 'Articles Checked',
-              value: healthData.total.toLocaleString(),
-              color: '#1a2332',
-            },
+            { label: 'Topic Gaps',      value: gscData.topicGaps.length.toLocaleString(), color: '#f59e0b' },
+            { label: 'Articles Checked', value: healthData.total.toLocaleString(), color: '#1a2332' },
             {
               label: 'Failing Health',
               value: healthData.failingCount.toLocaleString(),
               color: healthData.failingCount > 0 ? '#ef4444' : '#22c55e',
             },
           ].map((stat) => (
-            <div
-              key={stat.label}
-              style={{
-                flex: '1 1 140px',
-                padding: '10px 14px',
-                background: '#fff',
-                border: '1px solid #e2e8f0',
-                borderRadius: 6,
-                borderTop: `3px solid ${stat.color}`,
-              }}
-            >
+            <div key={stat.label} className="seo-stat-card" style={{ borderTop: `3px solid ${stat.color}` }}>
               <div style={{ fontSize: 9, color: '#8994a2', marginBottom: 4 }}>{stat.label}</div>
               <div style={{ fontSize: 16, fontWeight: 700, color: stat.color }}>{stat.value}</div>
             </div>
           ))}
         </div>
-      )}
+      ) : null}
     </div>
   )
 }

@@ -360,7 +360,7 @@ details p { margin: 0 0 20px; font-size: 13px; line-height: 1.75; color: var(--b
 .rich-text-content b { font-weight: 600; color: var(--ink) }
 .rich-text-content em,
 .rich-text-content i { font-style: italic }
-.rich-text-content blockquote { border-left: 3px solid var(--blue); margin: 24px 0; padding: 4px 0 4px 20px; color: #6678910; }
+.rich-text-content blockquote { border-left: 3px solid var(--blue); margin: 24px 0; padding: 4px 0 4px 20px; color: #667891; }
 .rich-text-content blockquote p { color: #66789a; font-style: italic }
 .rich-text-content hr { border: 0; border-top: 1px solid var(--line); margin: 32px 0 }
 
@@ -850,4 +850,52 @@ details p { margin: 0 0 20px; font-size: 13px; line-height: 1.75; color: var(--b
 @media (max-width: 600px) {
   .cookie-banner { flex-direction: column; align-items: flex-start; gap: 12px; padding: 16px }
   .cookie-banner-text { font-size: 12px }
+}
+
+/* ─── Automation / SEO / Content responsive helpers ───────── */
+
+/* Desktop table: visible; mobile cards: hidden */
+.automation-table-wrap { display: block }
+.automation-card-grid  { display: none }
+
+/* SEO stat cards grid */
+.seo-stat-strip { display: flex; flex-wrap: wrap; gap: 12px }
+.seo-stat-card  { flex: 1 1 140px; padding: 10px 14px; background: #fff; border: 1px solid #e2e8f0; border-radius: 6px }
+
+/* SEO tab bar — allow wrapping on narrow screens */
+.seo-tab-bar { display: flex; border-bottom: 1px solid #e2e8f0; gap: 2px; flex-wrap: wrap }
+.seo-tab-bar button { flex-shrink: 0 }
+
+/* Date range picker — stack inputs below 540 px */
+.date-range-picker { display: flex; align-items: center; gap: 8px; flex-wrap: wrap }
+
+/* Content pipeline columns — fluid wrap */
+.content-pipeline { display: flex; flex-wrap: wrap; gap: 16px; padding-bottom: 16px; align-items: flex-start }
+.pipeline-col { flex: 1 1 240px; min-width: 240px; max-width: 340px; display: flex; flex-direction: column }
+
+/* Table overflow containers */
+.table-scroll { overflow-x: auto }
+
+@media (max-width: 860px) {
+  /* Switch from table rows to cards */
+  .automation-table-wrap { display: none }
+  .automation-card-grid  { display: block }
+
+  /* SEO tabs: scroll horizontally */
+  .seo-tab-bar { flex-wrap: nowrap; overflow-x: auto; -webkit-overflow-scrolling: touch; padding-bottom: 2px }
+  .seo-tab-bar button { white-space: nowrap }
+
+  /* Pipeline columns full-width */
+  .pipeline-col { min-width: 100%; max-width: 100% }
+}
+
+@media (max-width: 600px) {
+  /* Stat cards 2-up */
+  .seo-stat-card { flex-basis: calc(50% - 6px); min-width: 0 }
+
+  /* Date pickers stack */
+  .date-range-picker { flex-direction: column; align-items: flex-start }
+
+  /* Content studio header actions wrap nicely */
+  .content-header-actions { flex-direction: column; align-items: flex-start }
 }

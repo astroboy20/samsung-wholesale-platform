@@ -96,8 +96,7 @@ function formatRelativeTime(iso: string | null): string {
 function formatDuration(ms: number | null): string {
   if (ms == null) return '—'
   if (ms < 1000) return `${ms}ms`
-  const s = (ms / 1000).toFixed(1)
-  return `${s}s`
+  return `${(ms / 1000).toFixed(1)}s`
 }
 
 function formatTriggerType(trigger: TriggerType, cron: string | null): string {
@@ -107,14 +106,66 @@ function formatTriggerType(trigger: TriggerType, cron: string | null): string {
 }
 
 function computeHealthScore(workflows: Workflow[]): number {
-  // Derive a rough health score from last_run_status across all workflows.
-  // A full 30-day history query would need an extra API endpoint; we
-  // approximate from the most-recent run per workflow which is what the
-  // GET /api/automation/workflows endpoint returns.
   const withRuns = workflows.filter((w) => w.last_run_status !== null)
   if (withRuns.length === 0) return 100
   const successful = withRuns.filter((w) => w.last_run_status === 'Completed').length
   return Math.round((successful / withRuns.length) * 100)
+}
+
+// ---------------------------------------------------------------------------
+// Skeleton loader
+// ---------------------------------------------------------------------------
+
+const SHIMMER: React.CSSProperties = {
+  background: 'linear-gradient(90deg,#eef1f5 25%,#e2e6ec 50%,#eef1f5 75%)',
+  backgroundSize: '200% 100%',
+  animation: 'skeleton-shimmer 1.4s ease-in-out infinite',
+  borderRadius: 4,
+}
+
+function SkeletonRow() {
+  return (
+    <div
+      aria-hidden
+      style={{
+        display: 'grid',
+        gridTemplateColumns: '1.8fr 0.8fr 0.9fr 0.9fr 0.8fr 0.6fr 0.7fr',
+        gap: 12,
+        padding: '12px 20px',
+        borderBottom: '1px solid #f1f5f9',
+        alignItems: 'center',
+      }}
+    >
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 5 }}>
+        <div style={{ ...SHIMMER, height: 10, width: '70%' }} />
+        <div style={{ ...SHIMMER, height: 8, width: '45%' }} />
+      </div>
+      <div style={{ ...SHIMMER, height: 18, width: 60, borderRadius: 4 }} />
+      <div style={{ ...SHIMMER, height: 18, width: 70, borderRadius: 4 }} />
+      <div style={{ ...SHIMMER, height: 9, width: 55 }} />
+      <div style={{ ...SHIMMER, height: 9, width: 40 }} />
+      <div style={{ ...SHIMMER, height: 9, width: 60 }} />
+      <div style={{ ...SHIMMER, height: 26, width: 72, borderRadius: 4 }} />
+    </div>
+  )
+}
+
+function SkeletonHeaderStats() {
+  return (
+    <div style={{ display: 'flex', alignItems: 'center', gap: 20, flexWrap: 'wrap' }}>
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+        <div style={{ ...SHIMMER, height: 14, width: 160 }} />
+        <div style={{ ...SHIMMER, height: 9, width: 110 }} />
+      </div>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+        <div style={{ ...SHIMMER, width: 52, height: 52, borderRadius: '50%' }} />
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 5 }}>
+          <div style={{ ...SHIMMER, height: 10, width: 90 }} />
+          <div style={{ ...SHIMMER, height: 8, width: 70 }} />
+        </div>
+      </div>
+    </div>
+  )
 }
 
 // ---------------------------------------------------------------------------
@@ -194,17 +245,9 @@ function WorkflowStatusBadge({ status }: { status: WorkflowStatus }) {
 }
 
 function HealthScoreRing({ score }: { score: number }) {
-  const color =
-    score >= 90 ? '#22c55e' : score >= 70 ? '#f59e0b' : '#ef4444'
+  const color = score >= 90 ? '#22c55e' : score >= 70 ? '#f59e0b' : '#ef4444'
   return (
-    <div
-      style={{
-        display: 'flex',
-        flexDirection: 'column',
-        alignItems: 'center',
-        gap: 2,
-      }}
-    >
+    <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 2 }}>
       <div
         style={{
           width: 52,
@@ -215,16 +258,11 @@ function HealthScoreRing({ score }: { score: number }) {
           display: 'flex',
           alignItems: 'center',
           justifyContent: 'center',
-          flexDirection: 'column',
         }}
       >
-        <span style={{ fontSize: 13, fontWeight: 800, color, lineHeight: 1 }}>
-          {score}%
-        </span>
+        <span style={{ fontSize: 13, fontWeight: 800, color, lineHeight: 1 }}>{score}%</span>
       </div>
-      <span style={{ fontSize: 8, color: '#8994a2', textAlign: 'center' }}>
-        Success rate
-      </span>
+      <span style={{ fontSize: 8, color: '#8994a2', textAlign: 'center' }}>Success rate</span>
     </div>
   )
 }
@@ -250,6 +288,7 @@ function EmergencyStopModal({ onConfirm, onCancel, confirming }: EmergencyStopMo
         display: 'flex',
         alignItems: 'center',
         justifyContent: 'center',
+        padding: 16,
       }}
       onClick={onCancel}
     >
@@ -258,12 +297,12 @@ function EmergencyStopModal({ onConfirm, onCancel, confirming }: EmergencyStopMo
           background: '#fff',
           borderRadius: 8,
           padding: 24,
-          width: 400,
+          width: '100%',
+          maxWidth: 420,
           boxShadow: '0 8px 32px rgba(0,0,0,0.2)',
         }}
         onClick={(e) => e.stopPropagation()}
       >
-        {/* Header */}
         <div
           style={{
             display: 'flex',
@@ -274,9 +313,7 @@ function EmergencyStopModal({ onConfirm, onCancel, confirming }: EmergencyStopMo
         >
           <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
             <AlertTriangle size={18} color="#ef4444" />
-            <span style={{ fontWeight: 700, fontSize: 13, color: '#1a2332' }}>
-              Emergency Stop
-            </span>
+            <span style={{ fontWeight: 700, fontSize: 13, color: '#1a2332' }}>Emergency Stop</span>
           </div>
           <button
             type="button"
@@ -295,15 +332,13 @@ function EmergencyStopModal({ onConfirm, onCancel, confirming }: EmergencyStopMo
           </button>
         </div>
 
-        {/* Body */}
         <p style={{ fontSize: 11, color: '#374151', lineHeight: 1.6, marginBottom: 20 }}>
-          This will <strong>pause all workflows immediately</strong>. Any in-flight
-          database operations will complete before the next scheduled trigger fires.
+          This will <strong>pause all workflows immediately</strong>. Any in-flight database
+          operations will complete before the next scheduled trigger fires.
           <br /><br />
           Are you sure you want to halt all automation?
         </p>
 
-        {/* Warning box */}
         <div
           style={{
             background: '#fef2f2',
@@ -319,7 +354,6 @@ function EmergencyStopModal({ onConfirm, onCancel, confirming }: EmergencyStopMo
           </span>
         </div>
 
-        {/* Footer */}
         <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end' }}>
           <button
             type="button"
@@ -367,7 +401,87 @@ function EmergencyStopModal({ onConfirm, onCancel, confirming }: EmergencyStopMo
 }
 
 // ---------------------------------------------------------------------------
-// WorkflowRow
+// WorkflowCard — mobile-friendly card view
+// ---------------------------------------------------------------------------
+
+interface WorkflowCardProps {
+  workflow: Workflow
+  onTrigger: (id: string, name: string) => void
+  triggering: boolean
+}
+
+function WorkflowCard({ workflow, onTrigger, triggering }: WorkflowCardProps) {
+  const canTrigger = workflow.status !== 'Disabled' && !workflow.is_paused
+  const needsAttention = workflow.last_run_status === 'Failed'
+
+  return (
+    <div
+      style={{
+        background: needsAttention ? '#fff5f5' : '#fff',
+        border: '1px solid #e2e8f0',
+        borderLeft: needsAttention ? '3px solid #ef4444' : '3px solid transparent',
+        borderRadius: 6,
+        padding: '12px 14px',
+        display: 'flex',
+        flexDirection: 'column',
+        gap: 8,
+      }}
+    >
+      {/* Top row: name + workflow status */}
+      <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 8 }}>
+        <div>
+          <div style={{ fontSize: 11, fontWeight: 700, color: '#1a2332' }}>{workflow.name}</div>
+          <div style={{ fontSize: 9, color: '#8994a2', marginTop: 2 }}>{workflow.category}</div>
+        </div>
+        <WorkflowStatusBadge status={workflow.status} />
+      </div>
+
+      {/* Stats row */}
+      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10, alignItems: 'center' }}>
+        <RunStatusBadge status={workflow.last_run_status} />
+        <span style={{ fontSize: 9, color: '#8994a2' }}>{formatRelativeTime(workflow.last_run_at)}</span>
+        <span style={{ fontSize: 9, color: '#8994a2' }}>{formatDuration(workflow.last_run_duration_ms)}</span>
+        <span style={{ fontSize: 9, color: '#8994a2' }} title={formatTriggerType(workflow.trigger_type, workflow.cron_expression)}>
+          {workflow.trigger_type === 'scheduled' ? '🕐 Scheduled' : '⚡ Event'}
+        </span>
+      </div>
+
+      {/* Action */}
+      {canTrigger ? (
+        <button
+          type="button"
+          onClick={() => onTrigger(workflow.id, workflow.name)}
+          disabled={triggering}
+          style={{
+            alignSelf: 'flex-start',
+            display: 'inline-flex',
+            alignItems: 'center',
+            gap: 4,
+            padding: '5px 12px',
+            borderRadius: 4,
+            border: 'none',
+            background: triggering ? '#dbeafe' : '#1a2332',
+            color: triggering ? '#1d4ed8' : '#fff',
+            fontSize: 9,
+            fontWeight: 600,
+            cursor: triggering ? 'not-allowed' : 'pointer',
+            opacity: triggering ? 0.7 : 1,
+          }}
+        >
+          {triggering ? <Loader size={9} /> : <Play size={9} />}
+          {triggering ? 'Running…' : 'Run now'}
+        </button>
+      ) : (
+        <span style={{ fontSize: 9, color: '#8994a2', fontStyle: 'italic' }}>
+          {workflow.is_paused ? 'Paused' : 'Disabled'}
+        </span>
+      )}
+    </div>
+  )
+}
+
+// ---------------------------------------------------------------------------
+// WorkflowRow — desktop table row
 // ---------------------------------------------------------------------------
 
 interface WorkflowRowProps {
@@ -389,48 +503,26 @@ function WorkflowRow({ workflow, onTrigger, triggering }: WorkflowRowProps) {
         borderLeft: needsAttention ? '3px solid #ef4444' : '3px solid transparent',
       }}
     >
-      {/* Name + category */}
       <span className="device-name">
         <b style={{ fontSize: 10 }}>{workflow.name}</b>
         <small>{workflow.category}</small>
       </span>
-
-      {/* Workflow status */}
-      <span>
-        <WorkflowStatusBadge status={workflow.status} />
-      </span>
-
-      {/* Last run status */}
-      <span>
-        <RunStatusBadge status={workflow.last_run_status} />
-      </span>
-
-      {/* Last run time */}
-      <span style={{ fontSize: 9, color: '#8994a2' }}>
-        {formatRelativeTime(workflow.last_run_at)}
-      </span>
-
-      {/* Duration */}
-      <span style={{ fontSize: 9, color: '#8994a2' }}>
-        {formatDuration(workflow.last_run_duration_ms)}
-      </span>
-
-      {/* Trigger type */}
+      <span><WorkflowStatusBadge status={workflow.status} /></span>
+      <span><RunStatusBadge status={workflow.last_run_status} /></span>
+      <span style={{ fontSize: 9, color: '#8994a2' }}>{formatRelativeTime(workflow.last_run_at)}</span>
+      <span style={{ fontSize: 9, color: '#8994a2' }}>{formatDuration(workflow.last_run_duration_ms)}</span>
       <span
         style={{ fontSize: 8, color: '#8994a2', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}
         title={formatTriggerType(workflow.trigger_type, workflow.cron_expression)}
       >
         {workflow.trigger_type === 'scheduled' ? '🕐 Scheduled' : '⚡ Event'}
       </span>
-
-      {/* Manual trigger button */}
       <span>
         {canTrigger ? (
           <button
             type="button"
             onClick={() => onTrigger(workflow.id, workflow.name)}
             disabled={triggering}
-            title={`Manually trigger ${workflow.name}`}
             style={{
               display: 'inline-flex',
               alignItems: 'center',
@@ -447,21 +539,11 @@ function WorkflowRow({ workflow, onTrigger, triggering }: WorkflowRowProps) {
               whiteSpace: 'nowrap',
             }}
           >
-            {triggering ? (
-              <Loader size={9} />
-            ) : (
-              <Play size={9} />
-            )}
+            {triggering ? <Loader size={9} /> : <Play size={9} />}
             {triggering ? 'Running…' : 'Run now'}
           </button>
         ) : (
-          <span
-            style={{
-              fontSize: 9,
-              color: '#8994a2',
-              fontStyle: 'italic',
-            }}
-          >
+          <span style={{ fontSize: 9, color: '#8994a2', fontStyle: 'italic' }}>
             {workflow.is_paused ? 'Paused' : 'Disabled'}
           </span>
         )}
@@ -476,7 +558,7 @@ function WorkflowRow({ workflow, onTrigger, triggering }: WorkflowRowProps) {
 
 export default function AutomationRegistry() {
   const [workflows, setWorkflows] = useState<Workflow[]>([])
-  const [loading, setLoading] = useState(false)
+  const [loading, setLoading] = useState(true)
   const [triggeringId, setTriggeringId] = useState<string | null>(null)
   const [runningAll, setRunningAll] = useState(false)
   const [showStopModal, setShowStopModal] = useState(false)
@@ -513,21 +595,14 @@ export default function AutomationRegistry() {
     if (triggeringId) return
     setTriggeringId(id)
     try {
-      const res = await fetch(`/api/automation/workflows/${id}/trigger`, {
-        method: 'POST',
-      })
-
+      const res = await fetch(`/api/automation/workflows/${id}/trigger`, { method: 'POST' })
       if (!res.ok) {
         const data = (await res.json().catch(() => ({}))) as { error?: string }
         toast.error(data.error ?? `Failed to trigger ${name}`)
         return
       }
-
       toast.success(`${name} triggered — check status in a moment`)
-      // Refresh after a short delay to surface the new run status
-      setTimeout(() => {
-        fetchWorkflows()
-      }, 1500)
+      setTimeout(() => fetchWorkflows(), 1500)
     } catch {
       toast.error('Network error — please try again')
     } finally {
@@ -541,14 +616,10 @@ export default function AutomationRegistry() {
 
   async function handleRunAll() {
     if (runningAll) return
-
-    // Only trigger workflows that are visible in the current filtered view,
-    // active, not paused, and not content-discovery (runs via Content Studio only).
     const CONTENT_STUDIO_ONLY = new Set(['content-discovery', 'topic-discovery'])
     const triggerable = filtered.filter(
-      w => w.status !== 'Disabled' && !w.is_paused && !CONTENT_STUDIO_ONLY.has(w.name)
+      (w) => w.status !== 'Disabled' && !w.is_paused && !CONTENT_STUDIO_ONLY.has(w.name),
     )
-
     if (triggerable.length === 0) {
       toast('No triggerable workflows in this view.')
       return
@@ -565,7 +636,7 @@ export default function AutomationRegistry() {
     toast(
       failed === 0
         ? `All ${succeeded} workflow${succeeded !== 1 ? 's' : ''} triggered successfully`
-        : `${succeeded} triggered, ${failed} failed — check individual rows`
+        : `${succeeded} triggered, ${failed} failed — check individual rows`,
     )
     setRunningAll(false)
     setTimeout(() => fetchWorkflows(), 1500)
@@ -583,13 +654,11 @@ export default function AutomationRegistry() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ confirm: true }),
       })
-
       if (!res.ok) {
         const data = (await res.json().catch(() => ({}))) as { error?: string }
         toast.error(data.error ?? 'Emergency Stop failed')
         return
       }
-
       const data = (await res.json()) as { paused_count?: number }
       toast(`Emergency Stop activated — ${data.paused_count ?? 0} workflow(s) paused`, {
         icon: '🛑',
@@ -610,9 +679,7 @@ export default function AutomationRegistry() {
 
   const categories = ['All', ...Array.from(new Set(workflows.map((w) => w.category))).sort()]
   const filtered =
-    categoryFilter === 'All'
-      ? workflows
-      : workflows.filter((w) => w.category === categoryFilter)
+    categoryFilter === 'All' ? workflows : workflows.filter((w) => w.category === categoryFilter)
 
   const failedCount = workflows.filter((w) => w.last_run_status === 'Failed').length
   const pausedCount = workflows.filter((w) => w.is_paused).length
@@ -633,11 +700,11 @@ export default function AutomationRegistry() {
       )}
 
       <div className="inventory-panel">
-        {/* Header */}
+        {/* ── Header ───────────────────────────────────────────────── */}
         <div
           style={{
             display: 'flex',
-            alignItems: 'center',
+            alignItems: 'flex-start',
             justifyContent: 'space-between',
             flexWrap: 'wrap',
             gap: 12,
@@ -648,63 +715,58 @@ export default function AutomationRegistry() {
         >
           {/* Title + summary stats */}
           <div style={{ display: 'flex', alignItems: 'center', gap: 20, flexWrap: 'wrap' }}>
-            <div>
-              <h2
-                style={{
-                  fontSize: 14,
-                  fontWeight: 700,
-                  color: '#1a2332',
-                  margin: '0 0 2px',
-                }}
-              >
-                Automation Centre
-              </h2>
-              <p style={{ fontSize: 9, color: '#8994a2', margin: 0 }}>
-                {workflows.length} workflow{workflows.length !== 1 ? 's' : ''} registered
-                {failedCount > 0 && (
-                  <span style={{ color: '#ef4444', fontWeight: 600, marginLeft: 6 }}>
-                    · {failedCount} failed
-                  </span>
-                )}
-                {pausedCount > 0 && (
-                  <span style={{ color: '#f59e0b', fontWeight: 600, marginLeft: 6 }}>
-                    · {pausedCount} paused
-                  </span>
-                )}
-              </p>
-            </div>
-
-            {/* Health score */}
-            {workflows.length > 0 && (
-              <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                <HealthScoreRing score={healthScore} />
+            {loading ? (
+              <SkeletonHeaderStats />
+            ) : (
+              <>
                 <div>
-                  <div
-                    style={{
-                      display: 'flex',
-                      alignItems: 'center',
-                      gap: 4,
-                      fontSize: 10,
-                      fontWeight: 700,
-                      color: '#1a2332',
-                    }}
-                  >
-                    <Activity size={11} />
-                    System Health
-                  </div>
-                  <p style={{ fontSize: 8, color: '#8994a2', margin: '2px 0 0' }}>
-                    Based on most recent runs
+                  <h2 style={{ fontSize: 14, fontWeight: 700, color: '#1a2332', margin: '0 0 2px' }}>
+                    Automation Centre
+                  </h2>
+                  <p style={{ fontSize: 9, color: '#8994a2', margin: 0 }}>
+                    {workflows.length} workflow{workflows.length !== 1 ? 's' : ''} registered
+                    {failedCount > 0 && (
+                      <span style={{ color: '#ef4444', fontWeight: 600, marginLeft: 6 }}>
+                        · {failedCount} failed
+                      </span>
+                    )}
+                    {pausedCount > 0 && (
+                      <span style={{ color: '#f59e0b', fontWeight: 600, marginLeft: 6 }}>
+                        · {pausedCount} paused
+                      </span>
+                    )}
                   </p>
                 </div>
-              </div>
+
+                {workflows.length > 0 && (
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                    <HealthScoreRing score={healthScore} />
+                    <div>
+                      <div
+                        style={{
+                          display: 'flex',
+                          alignItems: 'center',
+                          gap: 4,
+                          fontSize: 10,
+                          fontWeight: 700,
+                          color: '#1a2332',
+                        }}
+                      >
+                        <Activity size={11} />
+                        System Health
+                      </div>
+                      <p style={{ fontSize: 8, color: '#8994a2', margin: '2px 0 0' }}>
+                        Based on most recent runs
+                      </p>
+                    </div>
+                  </div>
+                )}
+              </>
             )}
           </div>
 
           {/* Actions */}
-          <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
-            {loading && (
-              <span style={{ fontSize: 9, color: '#8994a2' }}>Loading…</span>
-            )}
+          <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
             <button
               type="button"
               onClick={fetchWorkflows}
@@ -716,7 +778,7 @@ export default function AutomationRegistry() {
                 cursor: loading ? 'not-allowed' : 'pointer', opacity: loading ? 0.6 : 1,
               }}
             >
-              <RefreshCw size={11} />
+              <RefreshCw size={11} className={loading ? 'animate-spin' : undefined} />
               Refresh
             </button>
             <button
@@ -739,6 +801,7 @@ export default function AutomationRegistry() {
             <button
               type="button"
               onClick={() => setShowStopModal(true)}
+              disabled={loading}
               style={{
                 display: 'flex', alignItems: 'center', gap: 6,
                 padding: '6px 14px', borderRadius: 4, border: 'none',
@@ -752,7 +815,7 @@ export default function AutomationRegistry() {
         </div>
 
         {/* Category filter tabs */}
-        {categories.length > 1 && (
+        {!loading && categories.length > 1 && (
           <div className="tab-row" style={{ marginBottom: 12, flexWrap: 'wrap', padding: '0 20px' }}>
             {categories.map((cat) => (
               <button
@@ -768,7 +831,7 @@ export default function AutomationRegistry() {
         )}
 
         {/* Needs Attention banner */}
-        {failedCount > 0 && (
+        {!loading && failedCount > 0 && (
           <div
             style={{
               display: 'flex',
@@ -790,62 +853,107 @@ export default function AutomationRegistry() {
           </div>
         )}
 
-        {/* Table */}
-        <div className="data-table">
-          {/* Header */}
-          <div
-            className="data-row data-head"
-            style={{
-              gridTemplateColumns: '1.8fr 0.8fr 0.9fr 0.9fr 0.8fr 0.6fr 0.7fr',
-            }}
-          >
-            <span>WORKFLOW</span>
-            <span>STATUS</span>
-            <span>LAST RUN</span>
-            <span>WHEN</span>
-            <span>DURATION</span>
-            <span>TRIGGER</span>
-            <span>ACTIONS</span>
-          </div>
+        {/* ── Loading skeleton ─────────────────────────────────────── */}
+        {loading && (
+          <>
+            {/* Skeleton tab strip */}
+            <div style={{ display: 'flex', gap: 8, padding: '0 20px', marginBottom: 12 }}>
+              {[80, 70, 90, 65].map((w) => (
+                <div key={w} style={{ ...SHIMMER, height: 26, width: w, borderRadius: 4 }} />
+              ))}
+            </div>
 
-          {/* Empty state */}
-          {!loading && filtered.length === 0 && (
+            {/* Skeleton table header */}
             <div
               style={{
-                padding: '32px 16px',
-                textAlign: 'center',
-                color: '#8994a2',
-                fontSize: 9,
+                display: 'grid',
+                gridTemplateColumns: '1.8fr 0.8fr 0.9fr 0.9fr 0.8fr 0.6fr 0.7fr',
+                gap: 12,
+                padding: '8px 20px',
+                background: '#f8fafc',
+                borderBottom: '1px solid #e2e8f0',
               }}
             >
-              {workflows.length === 0
-                ? 'No workflows registered yet.'
-                : 'No workflows in this category.'}
+              {['WORKFLOW', 'STATUS', 'LAST RUN', 'WHEN', 'DURATION', 'TRIGGER', 'ACTIONS'].map((h) => (
+                <span key={h} style={{ fontSize: 9, fontWeight: 700, color: '#c4cdd6' }}>{h}</span>
+              ))}
             </div>
-          )}
 
-          {/* Rows */}
-          {filtered.map((workflow) => (
-            <WorkflowRow
-              key={workflow.id}
-              workflow={workflow}
-              onTrigger={handleTrigger}
-              triggering={triggeringId === workflow.id}
-            />
-          ))}
-        </div>
+            {/* Skeleton rows */}
+            {Array.from({ length: 6 }).map((_, i) => (
+              <SkeletonRow key={i} />
+            ))}
+          </>
+        )}
 
-        {/* Footer summary */}
-        {filtered.length > 0 && (
-          <div className="table-foot">
-            <span>
-              {filtered.length} workflow{filtered.length !== 1 ? 's' : ''}
-              {categoryFilter !== 'All' ? ` in "${categoryFilter}"` : ''}
-            </span>
-            <span style={{ fontSize: 9, color: '#8994a2' }}>
-              Trigger any workflow manually or use Emergency Stop to pause all.
-            </span>
-          </div>
+        {/* ── Desktop table (hidden on small screens) ──────────────── */}
+        {!loading && (
+          <>
+            {/* Hidden on mobile via inline media — the card grid takes over */}
+            <div className="automation-table-wrap">
+              <div className="data-table">
+                <div
+                  className="data-row data-head"
+                  style={{ gridTemplateColumns: '1.8fr 0.8fr 0.9fr 0.9fr 0.8fr 0.6fr 0.7fr' }}
+                >
+                  <span>WORKFLOW</span>
+                  <span>STATUS</span>
+                  <span>LAST RUN</span>
+                  <span>WHEN</span>
+                  <span>DURATION</span>
+                  <span>TRIGGER</span>
+                  <span>ACTIONS</span>
+                </div>
+
+                {filtered.length === 0 && (
+                  <div style={{ padding: '32px 16px', textAlign: 'center', color: '#8994a2', fontSize: 9 }}>
+                    {workflows.length === 0 ? 'No workflows registered yet.' : 'No workflows in this category.'}
+                  </div>
+                )}
+
+                {filtered.map((workflow) => (
+                  <WorkflowRow
+                    key={workflow.id}
+                    workflow={workflow}
+                    onTrigger={handleTrigger}
+                    triggering={triggeringId === workflow.id}
+                  />
+                ))}
+              </div>
+            </div>
+
+            {/* ── Mobile card grid (visible only on small screens) ──── */}
+            <div className="automation-card-grid">
+              {filtered.length === 0 && (
+                <div style={{ padding: '24px 16px', textAlign: 'center', color: '#8994a2', fontSize: 9 }}>
+                  {workflows.length === 0 ? 'No workflows registered yet.' : 'No workflows in this category.'}
+                </div>
+              )}
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 8, padding: '0 16px 16px' }}>
+                {filtered.map((workflow) => (
+                  <WorkflowCard
+                    key={workflow.id}
+                    workflow={workflow}
+                    onTrigger={handleTrigger}
+                    triggering={triggeringId === workflow.id}
+                  />
+                ))}
+              </div>
+            </div>
+
+            {/* Footer summary */}
+            {filtered.length > 0 && (
+              <div className="table-foot">
+                <span>
+                  {filtered.length} workflow{filtered.length !== 1 ? 's' : ''}
+                  {categoryFilter !== 'All' ? ` in "${categoryFilter}"` : ''}
+                </span>
+                <span style={{ fontSize: 9, color: '#8994a2' }}>
+                  Trigger any workflow manually or use Emergency Stop to pause all.
+                </span>
+              </div>
+            )}
+          </>
         )}
       </div>
     </>

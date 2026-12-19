@@ -526,18 +526,7 @@ interface ColumnProps {
 
 function PipelineColumn({ icon, title, color, count, loading, children }: ColumnProps) {
   return (
-    <div
-      style={{
-        // Fluid basis so columns wrap onto new rows as the available
-        // width shrinks (sidebar collapse, tablet, mobile) instead of
-        // forcing horizontal scrolling.
-        flex: '1 1 240px',
-        minWidth: 240,
-        maxWidth: 340,
-        display: 'flex',
-        flexDirection: 'column',
-      }}
-    >
+    <div className="pipeline-col">
       {/* Column header */}
       <div
         style={{
@@ -802,7 +791,7 @@ export default function ContentStudio() {
           </p>
         </div>
 
-        <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+        <div className="content-header-actions" style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
           {loading && !loadError && (
             <span
               style={{
@@ -911,15 +900,7 @@ export default function ContentStudio() {
       )}
 
       {/* Pipeline columns — wrap instead of scroll on narrow screens */}
-      <div
-        style={{
-          display: 'flex',
-          flexWrap: 'wrap',
-          gap: 16,
-          paddingBottom: 16,
-          alignItems: 'flex-start',
-        }}
-      >
+      <div className="content-pipeline">
         {/* Needs Attention */}
         <PipelineColumn
           icon={<AlertCircle size={13} />}
