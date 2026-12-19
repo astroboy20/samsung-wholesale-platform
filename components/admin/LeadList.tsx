@@ -1,7 +1,7 @@
 'use client'
 
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { Search, ChevronLeft, ChevronRight } from 'lucide-react'
+import { Search, ChevronLeft, ChevronRight, RefreshCw } from 'lucide-react'
 import { toast } from 'sonner'
 import type { Lead } from '@/lib/admin-data'
 import LeadDetail from './LeadDetail'
@@ -23,6 +23,40 @@ const STATUS_FILTERS: StatusFilter[] = [
 ]
 
 const PAGE_SIZE = 20
+
+// ---------------------------------------------------------------------------
+// Skeleton
+// ---------------------------------------------------------------------------
+
+function Sk({ w = '70%', h = 11 }: { w?: string; h?: number }) {
+  return (
+    <span style={{
+      display: 'inline-block', width: w, height: h,
+      borderRadius: 3, flexShrink: 0,
+      background: 'linear-gradient(90deg,#eef1f5 25%,#e2e6ec 50%,#eef1f5 75%)',
+      backgroundSize: '200% 100%',
+      animation: 'skeleton-shimmer 1.4s ease-in-out infinite',
+    }} />
+  )
+}
+
+/** Buyers table is a 7-column grid (see .data-row in globals.css). */
+function SkeletonRow() {
+  return (
+    <div className="data-row" style={{ cursor: 'default' }}>
+      <span className="device-name">
+        <Sk w="55%" h={12} />
+        <Sk w="45%" h={9} />
+      </span>
+      <span><Sk w="70%" /></span>
+      <span><Sk w="60px" h={18} /></span>
+      <span><Sk w="34px" /></span>
+      <span><Sk w="60%" /></span>
+      <span><Sk w="20px" /></span>
+      <span><Sk w="50%" /></span>
+    </div>
+  )
+}
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -111,7 +145,7 @@ interface Props {
 export default function LeadList({ initialLeads = [], initialTotal = 0 }: Props) {
   const [leads, setLeads] = useState<Lead[]>(initialLeads)
   const [total, setTotal] = useState(initialTotal)
-  const [loading, setLoading] = useState(false)
+  const [loading, setLoading] = useState(initialLeads.length === 0)
   const [query, setQuery] = useState('')
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('All')
   const [page, setPage] = useState(1)
@@ -244,7 +278,17 @@ export default function LeadList({ initialLeads = [], initialTotal = 0 }: Props)
         {/* Search */}
         <div className="inventory-tools">
           {loading && (
-            <span style={{ fontSize: 8, color: '#8994a2', marginRight: 4 }}>
+            <span
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: 4,
+                fontSize: 8,
+                color: '#8994a2',
+                marginRight: 4,
+              }}
+            >
+              <RefreshCw size={10} className="animate-spin" />
               Loading…
             </span>
           )}
@@ -274,6 +318,11 @@ export default function LeadList({ initialLeads = [], initialTotal = 0 }: Props)
           <span>COUNTRY</span>
         </div>
 
+        {/* Loading skeleton rows */}
+        {loading && Array.from({ length: 6 }).map((_, i) => (
+          <SkeletonRow key={i} />
+        ))}
+
         {/* Empty state */}
         {leads.length === 0 && !loading && (
           <div
@@ -289,7 +338,7 @@ export default function LeadList({ initialLeads = [], initialTotal = 0 }: Props)
         )}
 
         {/* Data rows */}
-        {leads.map((lead) => (
+        {!loading && leads.map((lead) => (
           <div
             key={lead.id}
             className="data-row"
@@ -340,14 +389,16 @@ export default function LeadList({ initialLeads = [], initialTotal = 0 }: Props)
       {/* Pagination footer */}
       <div className="table-foot">
         <span>
-          {total === 0
+          {loading
+            ? 'Loading…'
+            : total === 0
             ? 'No leads'
             : `Showing ${startIdx}–${endIdx} of ${total} lead${total !== 1 ? 's' : ''}`}
         </span>
         <div>
           <button
             type="button"
-            disabled={page <= 1}
+            disabled={page <= 1 || loading}
             onClick={() => handlePageChange(page - 1)}
             style={{ display: 'flex', alignItems: 'center', gap: 2 }}
           >
@@ -355,7 +406,7 @@ export default function LeadList({ initialLeads = [], initialTotal = 0 }: Props)
           </button>
           <button
             type="button"
-            disabled={page >= totalPages}
+            disabled={page >= totalPages || loading}
             onClick={() => handlePageChange(page + 1)}
             style={{ display: 'flex', alignItems: 'center', gap: 2 }}
           >

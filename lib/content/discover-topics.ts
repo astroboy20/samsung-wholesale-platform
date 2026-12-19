@@ -9,6 +9,7 @@ import { checkDuplicate } from '@/lib/content/deduplicate'
 import { generateBrief } from '@/lib/content/generate-brief'
 import { generateArticle } from '@/lib/content/generate-article'
 import { runQualityChecks, type SanityBlogPost } from '@/lib/content/quality-checks'
+import { callAI } from '@/lib/content/ai'
 
 // ---------------------------------------------------------------------------
 // Types
@@ -65,58 +66,7 @@ function getNextWeekday(dayOfWeek: 2 | 5): Date {
 }
 
 async function callOpenAI(prompt: string, maxTokens = 2000): Promise<string> {
-  const apiKey = process.env.GEMINI_API_KEY ?? process.env.OPENAI_API_KEY
-  if (!apiKey) {
-    console.warn('[discover-topics] No AI API key set; cannot call AI provider.')
-    return ''
-  }
-
-  // Gemini API
-  if (process.env.GEMINI_API_KEY) {
-    const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent?key=${apiKey}`
-    const response = await fetch(url, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        contents: [{ parts: [{ text: prompt }] }],
-        generationConfig: { maxOutputTokens: Math.min(maxTokens * 2, 8192), temperature: 0.7 },
-      }),
-    })
-    if (!response.ok) {
-      const errText = await response.text().catch(() => '(unreadable)')
-      console.error('[discover-topics] Gemini HTTP error:', response.status, errText.slice(0, 200))
-      return ''
-    }
-    const data = (await response.json()) as {
-      candidates?: Array<{ content?: { parts?: Array<{ text?: string; thoughtSignature?: string }> } }>
-      error?: { message?: string }
-    }
-    if (data.error) {
-      console.error('[discover-topics] Gemini API error:', data.error.message)
-      return ''
-    }
-    const parts = data.candidates?.[0]?.content?.parts ?? []
-    const textPart = parts.find((p: {text?: string}) => typeof p.text === 'string' && p.text.length > 0)
-    const text = textPart?.text ?? ''
-    if (!text) console.warn('[discover-topics] Gemini returned no text. Full response:', JSON.stringify(data).slice(0, 300))
-    return text
-  }
-
-  // OpenAI fallback
-  const response = await fetch('https://api.openai.com/v1/chat/completions', {
-    method: 'POST',
-    headers: { Authorization: `Bearer ${apiKey}`, 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      model: 'gpt-4o-mini',
-      messages: [{ role: 'user', content: prompt }],
-      temperature: 0.7,
-      max_tokens: maxTokens,
-    }),
-  })
-  const data = (await response.json()) as {
-    choices?: Array<{ message?: { content?: string } }>
-  }
-  return data.choices?.[0]?.message?.content ?? ''
+  return callAI(prompt, { maxTokens, json: true, label: 'discover-topics' })
 }
 
 // ---------------------------------------------------------------------------
