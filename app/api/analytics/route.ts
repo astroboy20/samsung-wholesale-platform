@@ -4,6 +4,7 @@ import { google } from 'googleapis'
 import { createServerClient } from '@/lib/supabase/server'
 import { requirePermission } from '@/lib/admin-auth'
 import { getGoogleAuthClient } from '@/lib/google/auth'
+import { sanityReadClient } from '@/lib/sanity/client'
 
 // ---------------------------------------------------------------------------
 // GSC helpers
@@ -265,17 +266,15 @@ export async function GET(request: NextRequest) {
       .from('order_lines')
       .select('quantity'),
 
-    // Content: published
-    supabase
-      .from('articles')
-      .select('id', { count: 'exact', head: true })
-      .eq('status', 'Published'),
+    // Content: published (Sanity)
+    sanityReadClient.fetch<number>(
+      `count(*[_type == "blogPost" && editorialStatus in ["published", "approved"]])`
+    ).catch(() => 0),
 
-    // Content: scheduled
-    supabase
-      .from('articles')
-      .select('id', { count: 'exact', head: true })
-      .eq('status', 'Scheduled'),
+    // Content: scheduled (Sanity — posts with a future publishedAt)
+    sanityReadClient.fetch<number>(
+      `count(*[_type == "blogPost" && editorialStatus == "scheduled"])`
+    ).catch(() => 0),
   ])
 
   // Log any errors but don't fail the request — degrade gracefully
@@ -292,8 +291,6 @@ export async function GET(request: NextRequest) {
     ['ordersWeek', ordersWeekRes],
     ['ordersNonCancelled', ordersNonCancelledRes],
     ['orderLines', orderLinesRes],
-    ['contentPublished', contentPublishedRes],
-    ['contentScheduled', contentScheduledRes],
   ] as const) {
     if ((res as { error: { message: string } | null }).error) {
       console.error(
@@ -340,7 +337,8 @@ export async function GET(request: NextRequest) {
     },
     enquiries: {
       total: enquiriesTotalRes.count ?? 0,
-      new_count: enquiriesNewRes.count ?? 0,
+      // All enquiries are inserted as 'Linked' (not 'New'), so use total count
+      new_count: enquiriesTotalRes.count ?? 0,
       this_week: enquiriesWeekRes.count ?? 0,
       daily_counts: dailyCounts,
     },
@@ -356,8 +354,9 @@ export async function GET(request: NextRequest) {
       avg_size_units: avgSizeUnits,
     },
     content: {
-      published: contentPublishedRes.count ?? 0,
-      scheduled: contentScheduledRes.count ?? 0,
+      // Sourced from Sanity — contentPublishedRes and contentScheduledRes are plain numbers
+      published: typeof contentPublishedRes === 'number' ? contentPublishedRes : 0,
+      scheduled: typeof contentScheduledRes === 'number' ? contentScheduledRes : 0,
     },
     last_refreshed_at: new Date().toISOString(),
   })

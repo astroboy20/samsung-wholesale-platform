@@ -1,9 +1,11 @@
 'use client'
 
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { useRouter } from 'next/navigation'
 import { MoreHorizontal, Search, SlidersHorizontal } from 'lucide-react'
 import { toast } from 'sonner'
 import type { Device } from '@/lib/admin-data'
+import DeviceEditDrawer from './DeviceEditDrawer'
 
 // ---------------------------------------------------------------------------
 // Types
@@ -74,6 +76,7 @@ interface Props {
 }
 
 export default function InventoryTable({ initialDevices }: Props) {
+  const router = useRouter()
   const [devices, setDevices] = useState<Device[]>(initialDevices)
   const [loading, setLoading] = useState(false)
   const [query, setQuery] = useState('')
@@ -82,6 +85,7 @@ export default function InventoryTable({ initialDevices }: Props) {
   const [gradeFilter] = useState('')
   const [page, setPage] = useState(1)
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set())
+  const [editingDevice, setEditingDevice] = useState<Device | null>(null)
 
   // Debounce ref
   const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null)
@@ -204,15 +208,58 @@ export default function InventoryTable({ initialDevices }: Props) {
   // ---------------------------------------------------------------------------
 
   function handleActionClick(device: Device) {
-    toast(`${device.model} — edit actions coming soon`)
+    setEditingDevice(device)
   }
 
   function handleAddInventory() {
-    toast('New device intake ready')
+    router.push('/admin/stock-intake')
   }
 
   function handleExport() {
-    toast('CSV export prepared')
+    if (devices.length === 0) {
+      toast.error('No devices to export')
+      return
+    }
+
+    const headers = [
+      'Model', 'Storage', 'Series', 'Grade', 'Status',
+      'Available', 'Reserved', 'Price (NGN)', 'Batch ID', 'Updated',
+    ]
+
+    const rows = devices.map(d => [
+      d.model,
+      d.storage_capacity,
+      d.series ?? '',
+      d.grade,
+      d.status,
+      d.quantity_available,
+      d.quantity_reserved,
+      d.price_ngn ?? '',
+      d.batch_id ?? '',
+      d.updated_at ? new Date(d.updated_at).toLocaleDateString('en-GB') : '',
+    ])
+
+    const csvContent = [headers, ...rows]
+      .map(row =>
+        row.map(cell => {
+          const str = String(cell ?? '')
+          // Wrap in quotes if the value contains a comma, quote, or newline
+          return str.includes(',') || str.includes('"') || str.includes('\n')
+            ? `"${str.replace(/"/g, '""')}"`
+            : str
+        }).join(',')
+      )
+      .join('\n')
+
+    const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' })
+    const url = URL.createObjectURL(blob)
+    const a = document.createElement('a')
+    const tab = activeTab === 'All stock' ? 'all' : activeTab.toLowerCase().replace(/ /g, '-')
+    a.href = url
+    a.download = `boadel-inventory-${tab}-${new Date().toISOString().slice(0, 10)}.csv`
+    a.click()
+    URL.revokeObjectURL(url)
+    toast.success(`Exported ${devices.length} device${devices.length !== 1 ? 's' : ''} to CSV`)
   }
 
   // ---------------------------------------------------------------------------
@@ -221,6 +268,21 @@ export default function InventoryTable({ initialDevices }: Props) {
 
   return (
     <div className="inventory-panel">
+      {/* Device edit drawer */}
+      {editingDevice && (
+        <DeviceEditDrawer
+          device={editingDevice}
+          onClose={() => setEditingDevice(null)}
+          onSaved={(updated) => {
+            setDevices(prev => prev.map(d => d.id === updated.id ? updated : d))
+            setEditingDevice(null)
+          }}
+          onArchived={(id) => {
+            setDevices(prev => prev.filter(d => d.id !== id))
+            setEditingDevice(null)
+          }}
+        />
+      )}
       {/* Toolbar */}
       <div className="inventory-toolbar">
         {/* Tab row */}

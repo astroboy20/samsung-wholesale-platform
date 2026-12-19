@@ -116,13 +116,16 @@ export async function GET(request: NextRequest, context: RouteContext) {
 
   const supabase = createServerClient()
 
-  // Fetch quotation + lines + lead info
+  // Fetch quotation + lines (with device join) + lead info
   const { data: quotation, error: quotationError } = await supabase
     .from('quotations')
     .select(
       `*,
-      lines:quotation_lines(*),
-      lead:leads(id, full_name, business_name, email, status)`
+      lines:quotation_lines(
+        *,
+        device:devices(id, model, storage_capacity, series, grade, price_ngn, quantity_available)
+      ),
+      lead:leads(id, full_name, business_name, email, phone, country, status)`
     )
     .eq('id', id)
     .single()

@@ -432,6 +432,12 @@ details p { margin: 0 0 20px; font-size: 13px; line-height: 1.75; color: var(--b
 /* ─── Admin workspace ─────────────────────────────────────── */
 .admin-shell{min-height:100vh;background:#f7f8fa;display:flex;color:#162544;font-family:var(--font-geist-sans),Arial,sans-serif;font-size:12px}
 
+/* Skeleton shimmer */
+@keyframes skeleton-shimmer {
+  0% { background-position: 200% 0 }
+  100% { background-position: -200% 0 }
+}
+
 /* Sidebar */
 .admin-sidebar{position:fixed;inset:0 auto 0 0;width:244px;background:#fff;border-right:1px solid #e7eaf0;display:flex;flex-direction:column;z-index:30;transition:width .2s,transform .2s}
 

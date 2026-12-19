@@ -1,7 +1,7 @@
 'use client'
 
 import { useCallback, useEffect, useState } from 'react'
-import { ArrowLeft, Clock, CheckCircle, AlertCircle } from 'lucide-react'
+import { ArrowLeft, Clock, CheckCircle, AlertCircle, Plus } from 'lucide-react'
 import { toast } from 'sonner'
 import type { Lead, Enquiry, Quotation } from '@/lib/admin-data'
 
@@ -116,6 +116,54 @@ function StatusBadge({ status }: { status: string }) {
       />
       {status}
     </em>
+  )
+}
+
+// ---------------------------------------------------------------------------
+// Create Quotation button — calls POST /api/quotations for this lead,
+// automatically pulling device lines from the lead's most recent enquiry.
+// ---------------------------------------------------------------------------
+
+function CreateQuotationButton({ leadId, onCreated }: { leadId: string; onCreated: () => void }) {
+  const [loading, setLoading] = useState(false)
+
+  async function handleCreate() {
+    setLoading(true)
+    try {
+      const res = await fetch('/api/quotations', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ lead_id: leadId }),
+      })
+      const data = await res.json()
+      if (!res.ok) throw new Error(data.error ?? 'Failed to create quotation')
+      toast.success(`Quotation ${data.reference} created as Draft`)
+      onCreated()
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Failed to create quotation')
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  return (
+    <button
+      type="button"
+      onClick={handleCreate}
+      disabled={loading}
+      style={{
+        display: 'inline-flex', alignItems: 'center', gap: 5,
+        padding: '4px 10px', borderRadius: 4,
+        background: '#eaf2fc', color: '#1a6dd7',
+        border: '1px solid #c5d4e8',
+        fontSize: 9, fontWeight: 600,
+        cursor: loading ? 'not-allowed' : 'pointer',
+        opacity: loading ? 0.6 : 1,
+      }}
+    >
+      <Plus size={10} />
+      {loading ? 'Creating…' : 'Create quotation'}
+    </button>
   )
 }
 
@@ -553,18 +601,21 @@ export default function LeadDetail({ leadId, onClose }: Props) {
 
           {/* Linked Quotations */}
           <div>
-            <h3
-              style={{
-                fontSize: 10,
-                fontWeight: 700,
-                color: '#5b6e82',
-                textTransform: 'uppercase',
-                letterSpacing: '0.08em',
-                margin: '0 0 10px',
-              }}
-            >
-              Quotations ({lead.quotations.length})
-            </h3>
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 10 }}>
+              <h3
+                style={{
+                  fontSize: 10,
+                  fontWeight: 700,
+                  color: '#5b6e82',
+                  textTransform: 'uppercase',
+                  letterSpacing: '0.08em',
+                  margin: 0,
+                }}
+              >
+                Quotations ({lead.quotations.length})
+              </h3>
+              <CreateQuotationButton leadId={lead.id} onCreated={fetchLeadData} />
+            </div>
 
             {lead.quotations.length === 0 ? (
               <div style={{ fontSize: 9, color: '#c0c8d2' }}>No quotations yet.</div>
@@ -601,7 +652,7 @@ export default function LeadDetail({ leadId, onClose }: Props) {
                       <StatusBadge status={quot.status} />
                     </div>
                     <div style={{ fontSize: 8, color: '#8994a2' }}>
-                      v{quot.version} · ₦{(quot.total_ngn / 100).toLocaleString()} ·{' '}
+                      v{quot.version} · ₦{(quot.total_ngn).toLocaleString('en-NG')} ·{' '}
                       {formatDate(quot.created_at)}
                     </div>
                   </div>

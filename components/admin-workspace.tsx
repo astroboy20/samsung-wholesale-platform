@@ -53,9 +53,6 @@ const groups = [
       ['Buyers', '/admin/buyers', Users],
       ['Enquiries', '/admin/enquiries', Bell],
       ['Quotations', '/admin/quotations', FileText],
-      ['Orders', '/admin/orders', ShoppingBag],
-      ['Payments', '/admin/payments', Activity],
-      ['Fulfilment', '/admin/fulfilment', ArrowRight],
     ],
   },
   {
@@ -140,6 +137,43 @@ function getGreeting(name: string): string {
 }
 
 // ---------------------------------------------------------------------------
+// Skeleton shimmer primitive
+// ---------------------------------------------------------------------------
+
+function Skeleton({ w = '100%', h = 14, radius = 4, style }: {
+  w?: string | number
+  h?: number
+  radius?: number
+  style?: React.CSSProperties
+}) {
+  return (
+    <span style={{
+      display: 'block',
+      width: w,
+      height: h,
+      borderRadius: radius,
+      background: 'linear-gradient(90deg, #eef1f5 25%, #e2e6ec 50%, #eef1f5 75%)',
+      backgroundSize: '200% 100%',
+      animation: 'skeleton-shimmer 1.4s ease-in-out infinite',
+      flexShrink: 0,
+      ...style,
+    }} />
+  )
+}
+
+function MetricSkeleton() {
+  return (
+    <div className="metric">
+      <Skeleton w="60%" h={11} />
+      <Skeleton w="45%" h={28} style={{ marginTop: 8, borderRadius: 6 }} />
+      <div style={{ marginTop: 8 }}>
+        <Skeleton w="70%" h={11} />
+      </div>
+    </div>
+  )
+}
+
+// ---------------------------------------------------------------------------
 // Props
 // ---------------------------------------------------------------------------
 
@@ -200,7 +234,11 @@ export default function AdminWorkspace({
   // Overview data
   const [summaryMetrics, setSummaryMetrics] = useState<SummaryMetrics | null>(null)
   const [liveWorkflows, setLiveWorkflows] = useState<WorkflowRow[]>([])
-  const [dataLoading, setDataLoading] = useState(false)
+  const [metricsLoading, setMetricsLoading] = useState(false)
+  const [workflowsLoading, setWorkflowsLoading] = useState(false)
+  const [notificationsLoading, setNotificationsLoading] = useState(false)
+  // Keep for backwards compat — true while either metrics or workflows is loading
+  const dataLoading = metricsLoading || workflowsLoading
 
   // Use live pathname so nav active state and section update on every client navigation
   const pathname = usePathname()
@@ -279,16 +317,39 @@ export default function AdminWorkspace({
   }, [addNotification])
 
   // ---------------------------------------------------------------------------
-  // Fetch new enquiry count on mount for the sidebar badge
+  // Fetch recent enquiries on mount to populate notifications panel + badge
   // ---------------------------------------------------------------------------
   useEffect(() => {
-    fetch('/api/enquiries?status=New&limit=1')
+    setNotificationsLoading(true)
+    fetch('/api/enquiries?limit=20')
       .then(r => r.ok ? r.json() : null)
       .then(data => {
+        if (!data) return
+        const rows: Array<{ full_name?: string; business_name?: string; submitted_at?: string }> =
+          Array.isArray(data?.enquiries) ? data.enquiries : []
+
+        // Populate the notifications panel with existing enquiries, keeping any
+        // real-time arrivals that may have been prepended since mount
+        if (rows.length > 0) {
+          const preloaded: Notification[] = rows.map(row => ({
+            id: crypto.randomUUID(),
+            message: `Enquiry — ${row.full_name ?? 'Unknown'} from ${row.business_name ?? 'Unknown'}`,
+            timestamp: row.submitted_at ? new Date(row.submitted_at) : new Date(),
+            read: true, // pre-existing — don't ring the bell
+          }))
+          // Merge: keep any unread real-time ones at the top, append history
+          setNotifications(prev => {
+            const realtime = prev.filter(n => !n.read)
+            return [...realtime, ...preloaded].slice(0, 20)
+          })
+        }
+
+        // Badge: total enquiry count (all statuses)
         if (data?.total != null) setNewEnquiryCount(data.total)
-        else if (Array.isArray(data)) setNewEnquiryCount(data.length)
+        else if (Array.isArray(data?.enquiries)) setNewEnquiryCount(data.enquiries.length)
       })
       .catch(() => {/* silent */})
+      .finally(() => setNotificationsLoading(false))
   }, [])
 
   // ---------------------------------------------------------------------------
@@ -296,14 +357,20 @@ export default function AdminWorkspace({
   // ---------------------------------------------------------------------------
   useEffect(() => {
     if (!isOverview) return
-    setDataLoading(true)
-    Promise.all([
-      fetch('/api/analytics?summary=true').then(r => r.ok ? r.json() : null),
-      fetch('/api/automation/workflows').then(r => r.ok ? r.json() : { workflows: [] }),
-    ]).then(([summary, wf]) => {
-      if (summary) setSummaryMetrics(summary)
-      if (wf?.workflows) setLiveWorkflows(wf.workflows.slice(0, 5))
-    }).catch(console.error).finally(() => setDataLoading(false))
+    setMetricsLoading(true)
+    setWorkflowsLoading(true)
+
+    fetch('/api/analytics?summary=true')
+      .then(r => r.ok ? r.json() : null)
+      .then(summary => { if (summary) setSummaryMetrics(summary) })
+      .catch(console.error)
+      .finally(() => setMetricsLoading(false))
+
+    fetch('/api/automation/workflows')
+      .then(r => r.ok ? r.json() : { workflows: [] })
+      .then(wf => { if (wf?.workflows) setLiveWorkflows(wf.workflows.slice(0, 5)) })
+      .catch(console.error)
+      .finally(() => setWorkflowsLoading(false))
   }, [isOverview])
 
   // ---------------------------------------------------------------------------
@@ -564,87 +631,126 @@ export default function AdminWorkspace({
 
           {isOverview ? (
             <>
-              {dataLoading && <span className="loading-hint">Refreshing…</span>}
+              {/* ── Metric cards ── */}
               <div className="metric-grid">
-                <Metric
-                  label="Total units available"
-                  value={summaryMetrics ? summaryMetrics.inventory.total_units.toLocaleString() : '—'}
-                  detail={summaryMetrics ? `${summaryMetrics.inventory.total_skus} device SKUs` : 'Loading…'}
-                />
-                <Metric
-                  label="New enquiries this week"
-                  value={summaryMetrics ? summaryMetrics.enquiries.this_week.toString() : '—'}
-                  detail={summaryMetrics ? `${summaryMetrics.enquiries.new_count} need qualification` : 'Loading…'}
-                />
-                <Metric
-                  label="Pending quotations"
-                  value={summaryMetrics ? summaryMetrics.quotations.pending.toString().padStart(2, '0') : '—'}
-                  detail={summaryMetrics ? 'awaiting action' : 'Loading…'}
-                />
-                <Metric
-                  label="Active orders"
-                  value={summaryMetrics ? summaryMetrics.orders.active.toString().padStart(2, '0') : '—'}
-                  detail={summaryMetrics ? `${summaryMetrics.orders.this_week} this week` : 'Loading…'}
-                />
-                <Metric
-                  label="Published content"
-                  value={summaryMetrics ? summaryMetrics.content.published.toString() : '—'}
-                  detail={summaryMetrics ? `${summaryMetrics.content.scheduled} scheduled` : 'Loading…'}
-                />
+                {metricsLoading ? (
+                  Array.from({ length: 5 }).map((_, i) => <MetricSkeleton key={i} />)
+                ) : (
+                  <>
+                    <Metric
+                      label="Total units available"
+                      value={summaryMetrics ? summaryMetrics.inventory.total_units.toLocaleString() : '—'}
+                      detail={summaryMetrics ? `${summaryMetrics.inventory.total_skus} device SKUs` : '—'}
+                    />
+                    <Metric
+                      label="New enquiries this week"
+                      value={summaryMetrics ? summaryMetrics.enquiries.this_week.toString() : '—'}
+                      detail={summaryMetrics ? `${summaryMetrics.enquiries.new_count} need qualification` : '—'}
+                    />
+                    <Metric
+                      label="Pending quotations"
+                      value={summaryMetrics ? summaryMetrics.quotations.pending.toString().padStart(2, '0') : '—'}
+                      detail={summaryMetrics ? 'awaiting action' : '—'}
+                    />
+                    <Metric
+                      label="Active orders"
+                      value={summaryMetrics ? summaryMetrics.orders.active.toString().padStart(2, '0') : '—'}
+                      detail={summaryMetrics ? `${summaryMetrics.orders.this_week} this week` : '—'}
+                    />
+                    <Metric
+                      label="Published content"
+                      value={summaryMetrics ? summaryMetrics.content.published.toString() : '—'}
+                      detail={summaryMetrics ? `${summaryMetrics.content.scheduled} scheduled` : '—'}
+                    />
+                  </>
+                )}
               </div>
 
               <div className="dashboard-grid">
-                {/* Automation health — full width */}
+                {/* ── Automation health ── */}
                 <section className="panel automation-panel" style={{ gridColumn: '1 / -1' }}>
                   <div className="panel-heading">
                     <div><h2>Automation health</h2><p>Workflow activity today</p></div>
                     <Link href="/admin/automation" className="icon-button"><ArrowRight size={16} /></Link>
                   </div>
-                  <div className="health-score">
-                    <div>
-                      <strong>
-                        {liveWorkflows.length > 0
-                          ? `${Math.round((liveWorkflows.filter(w => w.last_run_status === 'success' || w.last_run_status === 'Completed').length / liveWorkflows.length) * 100)}`
-                          : '—'}
-                        <span>%</span>
-                      </strong>
-                      <small>successful runs</small>
-                    </div>
-                    <div className="health-gauge"><Gauge size={33} strokeWidth={1.4} /></div>
-                  </div>
-                  <div className="health-rows">
-                    {liveWorkflows.length > 0 ? (
-                      <>
-                        <div>
-                          <span><i className="status-dot green" />Completed</span>
-                          <b>{liveWorkflows.filter(w => w.last_run_status === 'success' || w.last_run_status === 'Completed').length.toString().padStart(2, '0')}</b>
+
+                  {workflowsLoading ? (
+                    <div style={{ padding: '16px 20px', display: 'flex', flexDirection: 'column', gap: 12 }}>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 16 }}>
+                        <Skeleton w={56} h={56} radius={28} />
+                        <div style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: 6 }}>
+                          <Skeleton w="30%" h={28} radius={6} />
+                          <Skeleton w="20%" h={11} />
                         </div>
-                        <div>
-                          <span><i className="status-dot blue" />Running</span>
-                          <b>{liveWorkflows.filter(w => w.status === 'Running' || w.status === 'running').length.toString().padStart(2, '0')}</b>
-                        </div>
-                        <div>
-                          <span><i className="status-dot orange" />Needs attention</span>
-                          <b>{liveWorkflows.filter(w => w.last_run_status === 'Failed' || w.last_run_status === 'error').length.toString().padStart(2, '0')}</b>
-                        </div>
-                      </>
-                    ) : (
-                      <div style={{ color: '#8994a2', fontSize: 11, padding: '8px 0' }}>
-                        {dataLoading ? 'Loading workflow data…' : 'No recent workflow runs.'}
                       </div>
-                    )}
-                  </div>
+                      {[1, 2, 3].map(i => (
+                        <div key={i} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '10px 0', borderBottom: '1px solid #f1f5f9' }}>
+                          <Skeleton w="25%" h={11} />
+                          <Skeleton w={28} h={11} />
+                        </div>
+                      ))}
+                    </div>
+                  ) : (
+                    <>
+                      <div className="health-score">
+                        <div>
+                          <strong>
+                            {liveWorkflows.length > 0
+                              ? `${Math.round((liveWorkflows.filter(w => w.last_run_status === 'success' || w.last_run_status === 'Completed').length / liveWorkflows.length) * 100)}`
+                              : '—'}
+                            <span>%</span>
+                          </strong>
+                          <small>successful runs</small>
+                        </div>
+                        <div className="health-gauge"><Gauge size={33} strokeWidth={1.4} /></div>
+                      </div>
+                      <div className="health-rows">
+                        {liveWorkflows.length > 0 ? (
+                          <>
+                            <div>
+                              <span><i className="status-dot green" />Completed</span>
+                              <b>{liveWorkflows.filter(w => w.last_run_status === 'success' || w.last_run_status === 'Completed').length.toString().padStart(2, '0')}</b>
+                            </div>
+                            <div>
+                              <span><i className="status-dot blue" />Running</span>
+                              <b>{liveWorkflows.filter(w => w.status === 'Running' || w.status === 'running').length.toString().padStart(2, '0')}</b>
+                            </div>
+                            <div>
+                              <span><i className="status-dot orange" />Needs attention</span>
+                              <b>{liveWorkflows.filter(w => w.last_run_status === 'Failed' || w.last_run_status === 'error').length.toString().padStart(2, '0')}</b>
+                            </div>
+                          </>
+                        ) : (
+                          <div style={{ color: '#8994a2', fontSize: 11, padding: '8px 0' }}>
+                            No recent workflow runs.
+                          </div>
+                        )}
+                      </div>
+                    </>
+                  )}
                   <Link className="panel-footer-link" href="/admin/automation">View all workflows <ArrowRight size={14} /></Link>
                 </section>
 
-                {/* Recent notifications */}
+                {/* ── Recent notifications ── */}
                 <section className="panel enquiries-panel">
                   <div className="panel-heading">
                     <div><h2>Recent notifications</h2><p>Live activity across the workspace</p></div>
                     <Link href="/admin/enquiries" className="panel-view">All enquiries <ArrowRight size={14} /></Link>
                   </div>
                   <div style={{ padding: '12px 16px 6px' }}>
-                    {notifications.length === 0 ? (
+                    {notificationsLoading ? (
+                      <div style={{ display: 'flex', flexDirection: 'column', gap: 0 }}>
+                        {Array.from({ length: 4 }).map((_, i) => (
+                          <div key={i} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 12, padding: '12px 0', borderBottom: '1px solid #f1f5f9' }}>
+                            <div style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: 5 }}>
+                              <Skeleton w="80%" h={11} />
+                              <Skeleton w="30%" h={9} />
+                            </div>
+                            <Skeleton w={36} h={9} style={{ flexShrink: 0 }} />
+                          </div>
+                        ))}
+                      </div>
+                    ) : notifications.length === 0 ? (
                       <div style={{ padding: '20px 0', textAlign: 'center', color: '#8994a2', fontSize: 11 }}>
                         No notifications yet. Activity will appear here in real time.
                       </div>

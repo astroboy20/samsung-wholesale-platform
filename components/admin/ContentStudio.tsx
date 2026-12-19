@@ -483,6 +483,35 @@ function IdeaCard({ idea, onPromote, promoting }: IdeaCardProps) {
 }
 
 // ---------------------------------------------------------------------------
+// Loading skeleton card
+// ---------------------------------------------------------------------------
+
+const SKELETON_BAR_STYLE: React.CSSProperties = {
+  background: 'linear-gradient(90deg,#eef1f5 25%,#e2e6ec 50%,#eef1f5 75%)',
+  backgroundSize: '200% 100%',
+  animation: 'skeleton-shimmer 1.4s ease-in-out infinite',
+}
+
+function SkeletonCard() {
+  return (
+    <div
+      aria-hidden
+      style={{
+        background: '#fff',
+        border: '1px solid #e2e8f0',
+        borderRadius: 6,
+        padding: '12px 14px',
+        marginBottom: 8,
+      }}
+    >
+      <div style={{ ...SKELETON_BAR_STYLE, height: 10, width: '75%', borderRadius: 3, marginBottom: 8 }} />
+      <div style={{ ...SKELETON_BAR_STYLE, height: 8, width: '45%', borderRadius: 3, marginBottom: 8 }} />
+      <div style={{ ...SKELETON_BAR_STYLE, height: 8, width: '55%', borderRadius: 3 }} />
+    </div>
+  )
+}
+
+// ---------------------------------------------------------------------------
 // Pipeline column
 // ---------------------------------------------------------------------------
 
@@ -491,14 +520,18 @@ interface ColumnProps {
   title: string
   color: string
   count: number
+  loading?: boolean
   children: React.ReactNode
 }
 
-function PipelineColumn({ icon, title, color, count, children }: ColumnProps) {
+function PipelineColumn({ icon, title, color, count, loading, children }: ColumnProps) {
   return (
     <div
       style={{
-        flex: 1,
+        // Fluid basis so columns wrap onto new rows as the available
+        // width shrinks (sidebar collapse, tablet, mobile) instead of
+        // forcing horizontal scrolling.
+        flex: '1 1 240px',
         minWidth: 240,
         maxWidth: 340,
         display: 'flex',
@@ -537,7 +570,12 @@ function PipelineColumn({ icon, title, color, count, children }: ColumnProps) {
 
       {/* Column content */}
       <div style={{ flex: 1, overflowY: 'auto' }}>
-        {count === 0 ? (
+        {loading ? (
+          <>
+            <SkeletonCard />
+            <SkeletonCard />
+          </>
+        ) : count === 0 ? (
           <div
             style={{
               padding: '20px 12px',
@@ -564,6 +602,7 @@ export default function ContentStudio() {
   const [articles, setArticles] = useState<BlogPost[]>([])
   const [ideas, setIdeas] = useState<ContentIdea[]>([])
   const [loading, setLoading] = useState(true)
+  const [loadError, setLoadError] = useState(false)
   const [runningDiscovery, setRunningDiscovery] = useState(false)
   const [rejectingId, setRejectingId] = useState<string | null>(null)
   const [promotingId, setPromotingId] = useState<string | null>(null)
@@ -576,6 +615,7 @@ export default function ContentStudio() {
 
   const fetchAll = useCallback(async () => {
     setLoading(true)
+    setLoadError(false)
     try {
       const [articlesRes, ideasRes] = await Promise.all([
         fetch('/api/content/articles?limit=100'),
@@ -591,6 +631,7 @@ export default function ContentStudio() {
       setArticles(articlesData.articles ?? [])
       setIdeas(ideasData.ideas ?? [])
     } catch {
+      setLoadError(true)
       toast.error('Could not load content pipeline. Please try again.')
     } finally {
       setLoading(false)
@@ -762,8 +803,19 @@ export default function ContentStudio() {
         </div>
 
         <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
-          {loading && (
-            <span style={{ fontSize: 9, color: '#8994a2' }}>Loading…</span>
+          {loading && !loadError && (
+            <span
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: 5,
+                fontSize: 9,
+                color: '#8994a2',
+              }}
+            >
+              <RefreshCw size={10} className="animate-spin" />
+              Loading pipeline…
+            </span>
           )}
           <button
             type="button"
@@ -784,7 +836,7 @@ export default function ContentStudio() {
               opacity: loading ? 0.6 : 1,
             }}
           >
-            <RefreshCw size={11} />
+            <RefreshCw size={11} className={loading ? 'animate-spin' : undefined} />
             Refresh
           </button>
           <button
@@ -812,12 +864,58 @@ export default function ContentStudio() {
         </div>
       </div>
 
-      {/* Pipeline columns */}
+      {/* Load error — inline banner with retry */}
+      {loadError && !loading && (
+        <div
+          role="alert"
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            flexWrap: 'wrap',
+            gap: 10,
+            padding: '10px 14px',
+            marginBottom: 16,
+            border: '1px solid #fca5a5',
+            background: '#fff5f5',
+            borderRadius: 6,
+            color: '#ef4444',
+            fontSize: 10,
+            fontWeight: 600,
+          }}
+        >
+          <AlertCircle size={13} style={{ flexShrink: 0 }} />
+          <span style={{ flex: 1 }}>
+            Could not load the content pipeline. Check your connection and try again.
+          </span>
+          <button
+            type="button"
+            onClick={() => fetchAll()}
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              gap: 4,
+              padding: '4px 10px',
+              borderRadius: 4,
+              border: '1px solid #fca5a5',
+              background: '#fff',
+              color: '#ef4444',
+              fontSize: 9,
+              fontWeight: 600,
+              cursor: 'pointer',
+            }}
+          >
+            <RefreshCw size={10} />
+            Retry
+          </button>
+        </div>
+      )}
+
+      {/* Pipeline columns — wrap instead of scroll on narrow screens */}
       <div
         style={{
           display: 'flex',
+          flexWrap: 'wrap',
           gap: 16,
-          overflowX: 'auto',
           paddingBottom: 16,
           alignItems: 'flex-start',
         }}
@@ -828,6 +926,7 @@ export default function ContentStudio() {
           title="Needs Attention"
           color="#ef4444"
           count={needsAttention.length}
+          loading={loading}
         >
           {needsAttention.map((post) => (
             <ArticleCard
@@ -845,6 +944,7 @@ export default function ContentStudio() {
           title="Scheduled"
           color="#6366f1"
           count={scheduled.length}
+          loading={loading}
         >
           {scheduled.map((post) => (
             <ArticleCard
@@ -862,6 +962,7 @@ export default function ContentStudio() {
           title="Published"
           color="#22c55e"
           count={published.length}
+          loading={loading}
         >
           {published.map((post) => (
             <ArticleCard key={post._id} post={post} />
@@ -874,6 +975,7 @@ export default function ContentStudio() {
           title="Ideas"
           color="#f59e0b"
           count={pipelineIdeas.length}
+          loading={loading}
         >
           {pipelineIdeas.map((idea) => (
             <IdeaCard
@@ -891,6 +993,7 @@ export default function ContentStudio() {
           title="Rejected"
           color="#8994a2"
           count={rejected.length}
+          loading={loading}
         >
           {rejected.map((post) => (
             <ArticleCard key={post._id} post={post} />
@@ -941,8 +1044,18 @@ export default function ContentStudio() {
         {perfExpanded && (
           <div>
             {!perfData && (
-              <div style={{ padding: '20px 16px', textAlign: 'center', color: '#8994a2', fontSize: 10 }}>
-                Loading performance data…
+              <div style={{ padding: '12px 16px 16px', display: 'flex', flexDirection: 'column', gap: 10 }}>
+                {[0, 1, 2, 3].map((i) => (
+                  <div key={i} aria-hidden style={{ display: 'flex', gap: 12 }}>
+                    <div style={{ ...SKELETON_BAR_STYLE, height: 9, width: '38%', borderRadius: 3 }} />
+                    <div style={{ ...SKELETON_BAR_STYLE, height: 9, width: '12%', borderRadius: 3 }} />
+                    <div style={{ ...SKELETON_BAR_STYLE, height: 9, width: '12%', borderRadius: 3 }} />
+                    <div style={{ ...SKELETON_BAR_STYLE, height: 9, width: '14%', borderRadius: 3 }} />
+                  </div>
+                ))}
+                <div style={{ textAlign: 'center', color: '#8994a2', fontSize: 10 }}>
+                  Loading performance data…
+                </div>
               </div>
             )}
             {perfData?.error && (

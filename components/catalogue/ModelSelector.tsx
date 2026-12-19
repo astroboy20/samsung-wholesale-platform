@@ -8,6 +8,8 @@ type Props = {
   updateLine: (key: string, value: LineValue | null) => void
 }
 
+const GRADE_OPTIONS = ['Any grade', 'Grade A', 'Grade B', 'Grade C', 'Refurbished']
+
 export function ModelSelector({ lines, updateLine }: Props) {
   return (
     <fieldset className="quote-models">
@@ -45,6 +47,18 @@ export function ModelSelector({ lines, updateLine }: Props) {
                       value={lines[key].quantity}
                       onChange={e => updateLine(key, { ...lines[key], quantity: e.target.value })}
                     />
+                  </label>
+                  <label>
+                    Grade
+                    <select
+                      aria-label={`${phone.model} grade preference`}
+                      value={lines[key].grade}
+                      onChange={e => updateLine(key, { ...lines[key], grade: e.target.value })}
+                    >
+                      {GRADE_OPTIONS.map(g => (
+                        <option key={g} value={g}>{g}</option>
+                      ))}
+                    </select>
                   </label>
                   <button type="button" className="remove-quote-line" onClick={() => updateLine(key, null)}>
                     Remove

@@ -84,6 +84,38 @@ const STATUS_COLORS: Record<string, string> = {
 const PAGE_SIZE = 20
 
 // ---------------------------------------------------------------------------
+// Skeleton
+// ---------------------------------------------------------------------------
+
+function Sk({ w = '70%', h = 11 }: { w?: string; h?: number }) {
+  return (
+    <span style={{
+      display: 'inline-block', width: w, height: h,
+      borderRadius: 3, flexShrink: 0,
+      background: 'linear-gradient(90deg,#eef1f5 25%,#e2e6ec 50%,#eef1f5 75%)',
+      backgroundSize: '200% 100%',
+      animation: 'skeleton-shimmer 1.4s ease-in-out infinite',
+    }} />
+  )
+}
+
+function SkeletonRow({ cols }: { cols: string }) {
+  return (
+    <div className="data-row" style={{ gridTemplateColumns: cols, cursor: 'default' }}>
+      <span><Sk w="75%" /></span>
+      <span className="device-name">
+        <Sk w="55%" h={12} />
+        <Sk w="45%" h={9} />
+      </span>
+      <span><Sk w="20px" /></span>
+      <span><Sk w="60px" h={22} /></span>
+      <span style={{ textAlign: 'right' }}><Sk w="55%" /></span>
+      <span><Sk w="60%" /></span>
+    </div>
+  )
+}
+
+// ---------------------------------------------------------------------------
 // Helpers
 // ---------------------------------------------------------------------------
 
@@ -144,7 +176,7 @@ function StatusBadge({ status }: { status: string }) {
 export default function QuotationList() {
   const [quotations, setQuotations] = useState<Quotation[]>([])
   const [total, setTotal] = useState(0)
-  const [loading, setLoading] = useState(false)
+  const [loading, setLoading] = useState(true)
   const [query, setQuery] = useState('')
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('All')
   const [page, setPage] = useState(1)
@@ -264,11 +296,6 @@ export default function QuotationList() {
         </div>
 
         <div className="inventory-tools">
-          {loading && (
-            <span style={{ fontSize: 8, color: '#8994a2', marginRight: 4 }}>
-              Loading…
-            </span>
-          )}
           <label htmlFor="quot-search">
             <Search size={11} />
             <input
@@ -299,8 +326,13 @@ export default function QuotationList() {
           <span>CREATED</span>
         </div>
 
+        {/* Loading skeletons */}
+        {loading && Array.from({ length: 6 }).map((_, i) => (
+          <SkeletonRow key={i} cols="1.2fr 1.5fr 0.7fr 1fr 0.8fr 0.9fr" />
+        ))}
+
         {/* Empty state */}
-        {quotations.length === 0 && !loading && (
+        {!loading && quotations.length === 0 && (
           <div
             style={{
               padding: '32px 16px',
@@ -314,7 +346,7 @@ export default function QuotationList() {
         )}
 
         {/* Rows */}
-        {quotations.map((quot) => (
+        {!loading && quotations.map((quot) => (
           <div
             key={quot.id}
             className="data-row"
@@ -370,14 +402,16 @@ export default function QuotationList() {
       {/* Pagination footer */}
       <div className="table-foot">
         <span>
-          {total === 0
-            ? 'No quotations'
-            : `Showing ${startIdx}–${endIdx} of ${total} quotation${total !== 1 ? 's' : ''}`}
+          {loading
+            ? 'Loading…'
+            : total === 0
+              ? 'No quotations'
+              : `Showing ${startIdx}–${endIdx} of ${total} quotation${total !== 1 ? 's' : ''}`}
         </span>
         <div>
           <button
             type="button"
-            disabled={page <= 1}
+            disabled={page <= 1 || loading}
             onClick={() => handlePageChange(page - 1)}
             style={{ display: 'flex', alignItems: 'center', gap: 2 }}
           >
@@ -385,7 +419,7 @@ export default function QuotationList() {
           </button>
           <button
             type="button"
-            disabled={page >= totalPages}
+            disabled={page >= totalPages || loading}
             onClick={() => handlePageChange(page + 1)}
             style={{ display: 'flex', alignItems: 'center', gap: 2 }}
           >

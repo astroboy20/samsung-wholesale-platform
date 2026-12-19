@@ -59,6 +59,8 @@ interface Lead {
   full_name: string
   business_name: string
   email: string
+  phone: string | null
+  country: string | null
   status: string
 }
 
@@ -929,16 +931,80 @@ export default function QuotationEditor({ quotationId, onClose, onSaved }: Props
       const data = await res.json()
 
       if (!res.ok) {
-        throw new Error(data.error ?? 'Failed to generate PDF')
+        throw new Error(data.error ?? 'Failed to generate document')
       }
 
-      toast.success('PDF generated successfully')
-      await fetchQuotation()
+      const shareUrl: string = data.pdf_url
+
+      // Update local state immediately — no refresh needed
+      setQuotation(prev => prev ? { ...prev, pdf_url: shareUrl } : prev)
+
+      toast.success('Quotation link ready — share with your buyer')
+
+      // Open in new tab so admin can verify it looks right
+      window.open(shareUrl, '_blank', 'noopener,noreferrer')
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : 'Failed to generate PDF')
+      toast.error(err instanceof Error ? err.message : 'Failed to generate document')
     } finally {
       setGeneratingPdf(false)
     }
+  }
+
+  function handleCopyLink() {
+    if (!quotation?.pdf_url) return
+    navigator.clipboard.writeText(quotation.pdf_url)
+      .then(() => toast.success('Link copied to clipboard'))
+      .catch(() => toast.error('Could not copy — please copy the link manually'))
+  }
+
+  function handleShareWhatsApp() {
+    if (!quotation?.pdf_url) return
+    const lead = quotation.lead
+    const firstName = lead?.full_name?.split(' ')[0] ?? 'there'
+    const msg = [
+      `Hi ${firstName}, please find your quotation from Boadel Mobile Wholesale below.`,
+      ``,
+      `Reference: ${quotation.reference}`,
+      `Valid until: ${formatDate(quotation.validity_expires_at)}`,
+      ``,
+      `View quotation: ${quotation.pdf_url}`,
+    ].join('\n')
+
+    // If we have the buyer's phone number, open a direct chat; otherwise open the share dialog
+    const phone = lead?.phone?.replace(/\D/g, '') // strip non-digits
+    const waUrl = phone
+      ? `https://wa.me/${phone}?text=${encodeURIComponent(msg)}`
+      : `https://wa.me/?text=${encodeURIComponent(msg)}`
+
+    window.open(waUrl, '_blank', 'noopener,noreferrer')
+  }
+
+  function handleShareEmail() {
+    if (!quotation?.pdf_url) return
+    const lead = quotation.lead
+    const firstName = lead?.full_name?.split(' ')[0] ?? 'there'
+    const subject = encodeURIComponent(
+      `Your quotation from Boadel Mobile — ${quotation.reference}`
+    )
+    const body = encodeURIComponent(
+      [
+        `Hi ${firstName},`,
+        ``,
+        `Please find your wholesale quotation from Boadel Mobile below:`,
+        ``,
+        `  Reference:   ${quotation.reference}`,
+        `  Valid until: ${formatDate(quotation.validity_expires_at)}`,
+        `  View online: ${quotation.pdf_url}`,
+        ``,
+        `Please don't hesitate to get in touch if you have any questions.`,
+        ``,
+        `Best regards,`,
+        `Boadel Mobile Wholesale`,
+        `wholesale@boadelmobile.com`,
+      ].join('\n')
+    )
+    // Pre-fill the recipient's email address automatically
+    window.location.href = `mailto:${lead?.email ?? ''}?subject=${subject}&body=${body}`
   }
 
   // ---------------------------------------------------------------------------
@@ -1148,35 +1214,69 @@ export default function QuotationEditor({ quotationId, onClose, onSaved }: Props
               History ({quotation.version_history_count})
             </button>
 
-            {/* Generate PDF */}
+            {/* Generate / open document */}
             <button
               type="button"
               className="admin-button subtle"
               disabled={generatingPdf}
               onClick={handleGeneratePdf}
               style={{ display: 'flex', alignItems: 'center', gap: 5 }}
-              title={quotation.pdf_url ? 'Regenerate PDF' : 'Generate PDF'}
+              title={quotation.pdf_url ? 'Regenerate shareable link' : 'Generate shareable link'}
             >
               <FileText size={11} />
               {generatingPdf
                 ? 'Generating…'
                 : quotation.pdf_url
-                ? 'Regenerate PDF'
-                : 'Generate PDF'}
+                ? 'Regenerate link'
+                : 'Generate link'}
             </button>
 
-            {/* PDF download link */}
+            {/* Share buttons — shown once a link exists */}
             {quotation.pdf_url && (
-              <a
-                href={quotation.pdf_url}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="admin-button subtle"
-                style={{ display: 'flex', alignItems: 'center', gap: 5 }}
-              >
-                <FileText size={11} />
-                Download PDF
-              </a>
+              <>
+                <a
+                  href={quotation.pdf_url}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="admin-button subtle"
+                  style={{ display: 'flex', alignItems: 'center', gap: 5 }}
+                  title="Open quotation page"
+                >
+                  <FileText size={11} />
+                  Open
+                </a>
+                <button
+                  type="button"
+                  className="admin-button subtle"
+                  onClick={handleCopyLink}
+                  style={{ display: 'flex', alignItems: 'center', gap: 5 }}
+                  title={quotation.pdf_url}
+                >
+                  Copy link
+                </button>
+                <button
+                  type="button"
+                  className="admin-button subtle"
+                  onClick={handleShareWhatsApp}
+                  style={{ display: 'flex', alignItems: 'center', gap: 5, color: '#25d366' }}
+                  title={quotation.lead?.phone
+                    ? `Send to ${quotation.lead.phone} via WhatsApp`
+                    : 'Share via WhatsApp (no phone number on file)'}
+                >
+                  WhatsApp{quotation.lead?.phone ? ` · ${quotation.lead.phone}` : ''}
+                </button>
+                <button
+                  type="button"
+                  className="admin-button subtle"
+                  onClick={handleShareEmail}
+                  style={{ display: 'flex', alignItems: 'center', gap: 5 }}
+                  title={quotation.lead?.email
+                    ? `Send to ${quotation.lead.email}`
+                    : 'Share via Email'}
+                >
+                  Email{quotation.lead?.email ? ` · ${quotation.lead.email}` : ''}
+                </button>
+              </>
             )}
 
             {/* Approve */}
