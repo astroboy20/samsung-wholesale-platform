@@ -92,23 +92,31 @@ SEARCH INTENT: ${idea.searchIntent}
 TARGET AUDIENCE: ${idea.targetAudience}
 
 SOURCE MATERIAL:
-${truncatedSource}
+${truncatedSource || '(none)'}
 
-Generate a detailed article brief including:
-1. Article outline with H2 and H3 headings (5-7 sections)
-2. 5 AEO (Answer Engine Optimization) questions this article should answer
-3. 3-5 secondary keywords
-4. Estimated read time in minutes (based on a 400-600 word article)
+Return a JSON object with EXACTLY these four keys — do not omit any:
 
-Return JSON with this exact shape:
 {
-  "articleOutline": [{"style": "h2", "text": "Section title"}, {"style": "h3", "text": "Subsection"}],
-  "aeoQuestions": ["question1", "question2", ...],
-  "secondaryKeywords": ["kw1", "kw2", ...],
+  "articleOutline": [
+    {"style": "h2", "text": "Section title"},
+    {"style": "h3", "text": "Subsection title"}
+  ],
+  "aeoQuestions": [
+    "Question 1 this article directly answers?",
+    "Question 2 this article directly answers?",
+    "Question 3 this article directly answers?",
+    "Question 4 this article directly answers?",
+    "Question 5 this article directly answers?"
+  ],
+  "secondaryKeywords": ["keyword one", "keyword two", "keyword three", "keyword four"],
   "estimatedReadTimeMin": 5
 }
 
-Return ONLY the JSON object, no other text.`
+Rules:
+- articleOutline must have 5-7 items mixing h2 and h3 styles
+- aeoQuestions must have EXACTLY 5 questions as plain strings, specific to the topic
+- secondaryKeywords must have 3-5 items as plain strings
+- Return ONLY the JSON object, no markdown, no explanation`
 
   // 4. Call OpenAI
   const rawContent = await callOpenAI(prompt)
@@ -167,6 +175,13 @@ Return ONLY the JSON object, no other text.`
   const aeoQuestions = (parsed.aeoQuestions ?? []).map((q) =>
     typeof q === 'string' ? q : (q as { question?: string }).question ?? String(q)
   )
+
+  if (aeoQuestions.length === 0) {
+    throw new Error('[generateBrief] AI returned no aeoQuestions.')
+  }
+  if ((parsed.secondaryKeywords ?? []).length === 0) {
+    throw new Error('[generateBrief] AI returned no secondaryKeywords.')
+  }
 
   await sanityClient
     .patch(ideaId)

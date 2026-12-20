@@ -100,11 +100,12 @@ export async function runWeeklyContentDiscovery(): Promise<DiscoveryResult> {
   // Step 1: Load source documents from Google Drive
   // -------------------------------------------------------------------------
   let sourceDocContent = ''
+  let sourceDocIds: string[] = []
   try {
     const driveFiles = await listSubfolderDocuments()
-    const docIds = driveFiles.map((f) => f.id).slice(0, 20)
-    if (docIds.length > 0) {
-      const docs = await readMultipleDocuments(docIds)
+    sourceDocIds = driveFiles.map((f) => f.id).slice(0, 20)
+    if (sourceDocIds.length > 0) {
+      const docs = await readMultipleDocuments(sourceDocIds)
       sourceDocContent = docs
         .map((d) => `### ${d.name}\n${d.content}`)
         .join('\n\n')
@@ -339,7 +340,7 @@ Return ONLY the JSON array. No markdown. No code fences. No explanation.`
         aeoQuestions: [],
         priorityScore: candidate.score,
         priorityScoreExplanation: JSON.stringify(candidate.score),
-        sourceDocumentIds: [],
+        sourceDocumentIds: sourceDocIds,
         researchUrls: [],
         duplicateCheckKey: candidate.primaryKeyword
           .toLowerCase()

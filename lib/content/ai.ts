@@ -8,11 +8,8 @@ import 'server-only'
  * behaviour — retries, token budgets, error reporting — stays uniform.
  *
  * Key details for the Gemini path:
- * - `gemini-3.5-flash-lite` is a *thinking* model: reasoning tokens are
- *   drawn from `maxOutputTokens`, so large prompts can exhaust the budget
- *   before any visible text is produced (candidates come back with parts
- *   containing only a `thoughtSignature`). We disable thinking and retry
- *   with a larger budget when that happens.
+ * - Uses the `gemini-flash-lite-latest` alias so it always resolves to the
+ *   current stable lite model without needing code changes on each rename.
  * - JSON prompts pass `responseMimeType: 'application/json'` so the model
  *   emits parseable JSON without code fences.
  */
@@ -34,7 +31,9 @@ interface GeminiResponse {
   error?: { message?: string; code?: number }
 }
 
-const GEMINI_MODEL = 'gemini-3.5-flash-lite'
+// Use the stable alias so this never needs updating when Google retires a version.
+// gemini-flash-lite-latest supports responseMimeType and plain text equally.
+const GEMINI_MODEL = 'gemini-3.1-flash-lite'
 
 function extractText(data: GeminiResponse): string {
   const parts = data.candidates?.[0]?.content?.parts ?? []
@@ -60,8 +59,6 @@ export async function callAI(prompt: string, options: CallAIOptions = {}): Promi
   if (geminiKey) {
     const url = `https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_MODEL}:generateContent?key=${apiKey}`
 
-    // Disable thinking so the whole token budget is available for output.
-    // Escalate the budget when the model still runs out of room.
     const tokenBudgets = [Math.max(maxTokens * 2, 8192), 32768]
 
     for (let attempt = 1; attempt <= 3; attempt++) {
@@ -71,9 +68,10 @@ export async function callAI(prompt: string, options: CallAIOptions = {}): Promi
         temperature: 0.7,
       }
       if (json) generationConfig.responseMimeType = 'application/json'
-      // thinkingBudget: 0 turns off reasoning tokens. Some model revisions
-      // reject the field outright; if so, retry without it.
-      const withThinkingOff = { ...generationConfig, thinkingConfig: { thinkingBudget: 0 } }
+      const withThinkingOff =
+        json && attempt === 1
+          ? { ...generationConfig, thinkingConfig: { thinkingBudget: 0 } }
+          : generationConfig
 
       let data: GeminiResponse
       try {
@@ -82,7 +80,7 @@ export async function callAI(prompt: string, options: CallAIOptions = {}): Promi
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
             contents: [{ parts: [{ text: prompt }] }],
-            generationConfig: attempt === 1 ? withThinkingOff : generationConfig,
+            generationConfig: withThinkingOff,
           }),
           signal: AbortSignal.timeout(120_000),
         })

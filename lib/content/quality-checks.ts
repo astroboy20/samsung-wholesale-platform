@@ -41,6 +41,7 @@ export interface SanityBlogPost {
 // ---------------------------------------------------------------------------
 
 function extractPlainText(body: SanityBlock[]): string {
+  if (!Array.isArray(body)) return ''
   return body
     .map(
       (block) =>
@@ -352,6 +353,12 @@ export async function runQualityChecks(
   attempt?: number
 ): Promise<QualityCheckResult> {
   const currentAttempt = attempt ?? 1
+
+  // Normalize body — Sanity may return null or a non-array if the article
+  // was saved with a malformed body from the AI.
+  if (!Array.isArray(post.body)) {
+    post = { ...post, body: [] }
+  }
 
   // Run all 8 checks
   const checks: CheckResult[] = [

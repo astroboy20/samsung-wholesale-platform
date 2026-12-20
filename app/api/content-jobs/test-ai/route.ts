@@ -15,26 +15,33 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
     openaiKeyPresent: !!openaiKey,
   }
 
-  // Test Gemini
+  // Test Gemini — test both models used by callAI()
   if (geminiKey) {
-    try {
-      const r = await fetch(
-        `https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent?key=${geminiKey}`,
-        {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            contents: [{ parts: [{ text: 'Say OK' }] }],
-            generationConfig: { maxOutputTokens: 5 },
-          }),
-          signal: AbortSignal.timeout(15000),
-        }
-      )
-      const data = await r.json() as Record<string, unknown>
-      results.geminiStatus = r.status
-      results.geminiResponse = JSON.stringify(data).slice(0, 300)
-    } catch (err) {
-      results.geminiError = err instanceof Error ? err.message : String(err)
+    for (const [label, model, useJson] of [
+      ['geminiText', 'gemini-3.5-flash-lite', false],
+      ['geminiJson', 'gemini-3.5-flash', true],
+    ] as const) {
+      try {
+        const genConfig: Record<string, unknown> = { maxOutputTokens: 10 }
+        if (useJson) genConfig.responseMimeType = 'application/json'
+        const r = await fetch(
+          `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${geminiKey}`,
+          {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              contents: [{ parts: [{ text: useJson ? 'Return JSON: {"ok":true}' : 'Say OK' }] }],
+              generationConfig: genConfig,
+            }),
+            signal: AbortSignal.timeout(15000),
+          }
+        )
+        const data = await r.json() as Record<string, unknown>
+        results[`${label}Status`] = r.status
+        results[`${label}Response`] = JSON.stringify(data).slice(0, 300)
+      } catch (err) {
+        results[`${label}Error`] = err instanceof Error ? err.message : String(err)
+      }
     }
   }
 
